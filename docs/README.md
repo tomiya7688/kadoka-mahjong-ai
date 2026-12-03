@@ -40,7 +40,8 @@
   - [ADR-0003: 目標を三段階（設計・学習・組み込み）で進める](decisions/0003-goal-and-phases.md)（一部置換）
   - [ADR-0004: AIを認識・推論・操作を一つにした仕組みとし、特定アプリ向けは作らない](decisions/0004-perception-decision-action.md)
   - [ADR-0005: ソースコードはApache-2.0で公開する](decisions/0005-license-apache-2.0.md)
-  - [ADR-0006: 採用ルールを一般的な日本式リーチ麻雀にする](decisions/0006-standard-rules.md)
+  - [ADR-0006: 採用ルールを一般的な日本式リーチ麻雀にする](decisions/0006-standard-rules.md)（一部置換）
+  - [ADR-0007: 採用ルールを雀魂の段位戦（四人麻雀）に合わせる](decisions/0007-jantama-ranked-rules.md)
 
 ## 未作成の文書（予定）
 
