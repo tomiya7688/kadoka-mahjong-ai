@@ -33,6 +33,8 @@
 
 - [ADR一覧](decisions/README.md)
   - [ADR-0001: 実装言語にPythonを採用する](decisions/0001-use-python.md)
+  - [ADR-0002: 対戦用の高速経路と参照経路を分ける](decisions/0002-fast-battle-path.md)
+  - [ADR-0003: 目標を三段階（設計・学習・組み込み）で進める](decisions/0003-goal-and-phases.md)
 
 ## 未作成の文書（予定）
 
