@@ -28,13 +28,16 @@
 | 機能 | 何が分かるか | 設計書 | 状態 | 最終確認日 |
 | --- | --- | --- | --- | --- |
 | 対局エンジン | 牌・山・和了判定・点数計算・局の進行の責務と境界 | [対局エンジン設計](features/game-engine.md) | 提案 | 2026-12-03 |
+| 画面認識と教示 | スクリーンショットから牌を読み取り、画像と牌の対応を教えて直す仕組み | [画面認識と教示](features/screen-recognition.md) | 提案 | 2026-12-03 |
+| 操作の設定 | 選んだ行動を画面のクリックやキー入力に変換し、確認して実行する仕組み | [操作の設定](features/operation.md) | 提案 | 2026-12-03 |
 
 ## 判断記録
 
 - [ADR一覧](decisions/README.md)
   - [ADR-0001: 実装言語にPythonを採用する](decisions/0001-use-python.md)
   - [ADR-0002: 対戦用の高速経路と参照経路を分ける](decisions/0002-fast-battle-path.md)
-  - [ADR-0003: 目標を三段階（設計・学習・組み込み）で進める](decisions/0003-goal-and-phases.md)
+  - [ADR-0003: 目標を三段階（設計・学習・組み込み）で進める](decisions/0003-goal-and-phases.md)（一部置換）
+  - [ADR-0004: AIを認識・推論・操作を一つにした仕組みとし、特定アプリ向けは作らない](decisions/0004-perception-decision-action.md)
 
 ## 未作成の文書（予定）
 
