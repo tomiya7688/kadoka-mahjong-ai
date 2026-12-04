@@ -42,8 +42,19 @@
   - [ADR-0005: ソースコードはApache-2.0で公開する](decisions/0005-license-apache-2.0.md)
   - [ADR-0006: 採用ルールを一般的な日本式リーチ麻雀にする](decisions/0006-standard-rules.md)（一部置換）
   - [ADR-0007: 採用ルールを雀魂の段位戦（四人麻雀）に合わせる](decisions/0007-jantama-ranked-rules.md)
+  - [ADR-0008: 牌の認識は、まず分類器を第一候補とし、教示で育てる（暫定）](decisions/0008-recognition-method.md)
+  - [ADR-0009: 操作は認識した牌の位置を基準にし、入力方法は実機で確かめる（暫定）](decisions/0009-operation-input-method.md)
 
 ## 未作成の文書（予定）
 
 - 構成（コンテナ図）、実行時の流れ、データ・永続化、配布・実行環境、横断ルール・品質は、対象の機能が決まってから追加する。
 - AI（打牌の意思決定）の設計は、対局エンジンが承認された後に別文書として追加する。
+
+## 設計書の検査
+
+設計書を変えたら、次の2つを通す（CIでも同じ検査が走る）。
+
+- リンク検査: `python3 scripts/check_docs.py`（リンク切れと、存在しない見出しへのリンクを報告する）
+- 文書の規則検査: `npx --yes markdownlint-cli2@0.13.0 "docs/**/*.md" "README.md" "CONTRIBUTING.md"`（設定は `.markdownlint-cli2.jsonc`）
+
+検査の仕組みは `.github/workflows/docs.yml` にある。

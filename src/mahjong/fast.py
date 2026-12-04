@@ -12,6 +12,7 @@ from mahjong.hand import (
     choose_open_discard,
     full_counts,
     kan_count,
+    red_after_discard,
     own_kan_options,
     win_form,
     win_score,
@@ -21,7 +22,7 @@ from mahjong.policy import choose_discard
 from mahjong.ron import ron_check, ron_points
 from mahjong.scoring import Score, tsumo_context
 from mahjong.tiles import KIND_COUNT
-from mahjong.wall import DEAD_WALL_SIZE, build_wall
+from mahjong.wall import DEAD_WALL_SIZE, build_wall, is_red_tile, tile_kind
 
 # 配牌の枚数（1家あたり）
 HAND_SIZE = 13
@@ -52,7 +53,7 @@ SEAT_COUNT = 4
 class FastRound:
     __slots__ = (
         "wall", "counts", "discards", "turn", "draw_pos", "last_draw", "riichi", "result",
-        "passed", "melds", "kans", "rinshan_pos",
+        "passed", "melds", "kans", "rinshan_pos", "reds", "discard_red",
     )
 
     # JSON-like comment
@@ -65,9 +66,13 @@ class FastRound:
         # 牌山を作り、先頭から13枚ずつ枚数配列に入れる
         self.wall = build_wall(seed)
         self.counts = [[0] * KIND_COUNT for _ in range(SEAT_COUNT)]
+        self.reds: list[frozenset] = [frozenset() for _ in range(SEAT_COUNT)]
         for seat in range(SEAT_COUNT):
-            for kind in self.wall[seat * HAND_SIZE:(seat + 1) * HAND_SIZE]:
-                self.counts[seat][kind] += 1
+            for tile in self.wall[seat * HAND_SIZE:(seat + 1) * HAND_SIZE]:
+                self.counts[seat][tile_kind(tile)] += 1
+                if is_red_tile(tile):
+                    self.reds[seat] = self.reds[seat] | {tile_kind(tile)}
+        self.discard_red: list[list[bool]] = [[] for _ in range(SEAT_COUNT)]
         self.discards = [[] for _ in range(SEAT_COUNT)]
         self.turn = 0
         self.draw_pos = HAND_SIZE * SEAT_COUNT
@@ -102,10 +107,8 @@ class FastRound:
         tile = self.wall[self.draw_pos]
         self.draw_pos += 1
         turn = self.turn
-        hand = self.counts[turn]
-        hand[tile] += 1
-        self.last_draw = tile
-        if self._tsumo_if_win(turn, tile):
+        self._take(turn, tile)
+        if self._tsumo_if_win(turn, self.last_draw):
             return "tsumo"
         # 加槓・暗槓を、できる限り行う
         while self.kans < MAX_KANS:
@@ -126,8 +129,7 @@ class FastRound:
             kind, declare = choose_open_discard(hand), False
         else:
             kind, declare = choose_discard(hand, self.last_draw, self.riichi[turn])
-        hand[kind] -= 1
-        self.discards[turn].append(kind)
+        self._discard_tile(turn, kind)
         if declare:
             self.riichi[turn] = True
         if not self.riichi[turn]:
@@ -154,6 +156,7 @@ class FastRound:
             seats, blocked = ron_check(
                 self.counts, self.discards, self.riichi, self.passed, self.wall,
                 discarder, kind, self.melds, self.kans,
+                tuple(len(reds) for reds in self.reds), self.discard_red[discarder][-1],
             )
             for seat in blocked:
                 self.passed[seat] = True
@@ -173,6 +176,9 @@ class FastRound:
             concealed, melds = apply_call(self.counts[caller], self.melds[caller], option, kind)
             self.counts[caller] = concealed
             self.melds[caller] = melds
+            # 鳴いた牌が赤い5なら、鳴いた家の副露に赤い5が加わる
+            if self.discard_red[discarder][-1]:
+                self.reds[caller] = self.reds[caller] | {kind}
             self.turn = caller
             called = True
             # 大明槓なら、嶺上牌を引いて和了を確かめる
@@ -186,8 +192,7 @@ class FastRound:
                     return "tsumo"
             # 鳴いた家が続けて打牌する（ツモはしない）
             kind = choose_open_discard(self.counts[caller])
-            self.counts[caller][kind] -= 1
-            self.discards[caller].append(kind)
+            self._discard_tile(caller, kind)
             self.passed[caller] = False
             self.turn = (caller + 1) % SEAT_COUNT
             self.last_draw = None
@@ -227,9 +232,32 @@ class FastRound:
     def _rinshan_draw(self, seat: int) -> int:
         tile = self.wall[self.rinshan_pos]
         self.rinshan_pos += 1
-        self.counts[seat][tile] += 1
-        self.last_draw = tile
-        return tile
+        self._take(seat, tile)
+        return self.last_draw
+
+    # JSON-like comment
+    # {
+    #   "責務": { "_take": "指定の家が山の牌を1枚受け取り、手牌と赤い5の状態と直前のツモ牌を更新する" },
+    #   "引数": { "seat": "受け取る家", "tile": "山の牌の番号（赤い5を含む）" }
+    # }
+    def _take(self, seat: int, tile: int) -> None:
+        kind = tile_kind(tile)
+        self.counts[seat][kind] += 1
+        if is_red_tile(tile):
+            self.reds[seat] = self.reds[seat] | {kind}
+        self.last_draw = kind
+
+    # JSON-like comment
+    # {
+    #   "責務": { "_discard_tile": "手番の家が1枚捨て、捨て牌と赤い5の状態を更新する" },
+    #   "引数": { "seat": "捨てる家", "kind": "捨てる牌の種類" }
+    # }
+    def _discard_tile(self, seat: int, kind: int) -> None:
+        reds_after, red_discarded = red_after_discard(self.reds[seat], self.counts[seat][kind], kind)
+        self.counts[seat][kind] -= 1
+        self.reds[seat] = reds_after
+        self.discards[seat].append(kind)
+        self.discard_red[seat].append(red_discarded)
 
     # JSON-like comment
     # {
@@ -266,6 +294,7 @@ class FastRound:
         kind = self.discards[discarder][-1]
         return ron_points(
             self.counts[seat], seat, kind, self.wall, self.riichi[seat], self.melds[seat], self.kans,
+            len(self.reds[seat]), self.discard_red[discarder][-1],
         )
 
     # JSON-like comment
@@ -286,6 +315,7 @@ class FastRound:
     def _context_for(self, seat: int, hand: list[int]):
         riichi = self.riichi[seat]
         dora = count_dora(full_counts(hand, self.melds[seat]), self.wall, riichi, self.kans)
+        dora += len(self.reds[seat])
         return tsumo_context(seat, riichi=riichi, dora=dora)
 
     # JSON-like comment

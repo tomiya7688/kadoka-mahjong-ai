@@ -4,7 +4,7 @@
 """
 
 from mahjong.tiles import KIND_COUNT
-from mahjong.wall import DEAD_WALL_SIZE
+from mahjong.wall import DEAD_WALL_SIZE, tile_kind
 
 # 王牌の中でドラ表示牌に使う位置（0から数える）
 DORA_INDICATOR_INDEX = 4
@@ -37,7 +37,7 @@ def dora_of(indicator: int) -> int:
 # }
 def indicators(wall: tuple[int, ...]) -> tuple[int, int]:
     dead_start = len(wall) - DEAD_WALL_SIZE
-    return wall[dead_start + DORA_INDICATOR_INDEX], wall[dead_start + URA_INDICATOR_INDEX]
+    return tile_kind(wall[dead_start + DORA_INDICATOR_INDEX]), tile_kind(wall[dead_start + URA_INDICATOR_INDEX])
 
 
 # JSON-like comment
@@ -53,8 +53,8 @@ def indicators(wall: tuple[int, ...]) -> tuple[int, int]:
 # }
 def indicator_kinds(wall: tuple[int, ...], kans: int) -> tuple[list[int], list[int]]:
     dead_start = len(wall) - DEAD_WALL_SIZE
-    dora = [wall[dead_start + DORA_INDICATOR_INDEX + 2 * i] for i in range(kans + 1)]
-    ura = [wall[dead_start + URA_INDICATOR_INDEX + 2 * i] for i in range(kans + 1)]
+    dora = [tile_kind(wall[dead_start + DORA_INDICATOR_INDEX + 2 * i]) for i in range(kans + 1)]
+    ura = [tile_kind(wall[dead_start + URA_INDICATOR_INDEX + 2 * i]) for i in range(kans + 1)]
     return dora, ura
 
 

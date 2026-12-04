@@ -256,3 +256,23 @@ def choose_call(counts_all, melds_all, riichi_all, discarder: int, kind: int, ka
 # }
 def choose_open_discard(concealed) -> int:
     return min(kind for kind in range(KIND_COUNT) if concealed[kind])
+
+
+# JSON-like comment
+# {
+#   "責務": { "red_after_discard": "1枚捨てたときに、赤い5を持っているかの状態を更新する" },
+#   "処理": [
+#     "その種類の赤い5を持っていて、手牌のその種類がその1枚だけなら、赤い5を捨てたとみなす",
+#     "それ以外は通常の牌を捨てたとみなし、赤い5の状態は変えない"
+#   ],
+#   "引数": {
+#     "reds": "手牌と副露にある赤い5の種類の集合",
+#     "count_before": "捨てる前の、手牌のその種類の枚数",
+#     "kind": "捨てる牌の種類"
+#   },
+#   "戻り値": { "reds": "捨てた後の赤い5の集合", "red_discarded": "赤い5を捨てたなら真" }
+# }
+def red_after_discard(reds, count_before: int, kind: int):
+    if kind in reds and count_before == 1:
+        return frozenset(reds) - {kind}, True
+    return frozenset(reds), False

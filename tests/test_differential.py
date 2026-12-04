@@ -231,3 +231,22 @@ def test_kans_happen_and_agree():
         assert state.rinshan_pos == fast.rinshan_pos
         kans_seen += state.kans
     assert kans_seen > 0
+
+
+def test_red_fives_agree_and_occur():
+    # 赤い5の状態（各家が持つ赤い5の種類）が両経路で一致し、実際に赤い5が手にあること
+    from mahjong.reference import start_round
+
+    red_seen = 0
+    for seed in range(SEED_COUNT):
+        state = start_round(seed)
+        fast = FastRound(seed)
+        while True:
+            state, ref_event = play_turn(state)
+            fast_event = fast.play_turn()
+            assert fast_event == ref_event
+            if ref_event not in ("discard", "call"):
+                break
+        assert tuple(frozenset(r) for r in fast.reds) == state.reds
+        red_seen += sum(len(r) for r in state.reds)
+    assert red_seen > 0

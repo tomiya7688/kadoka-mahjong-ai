@@ -14,6 +14,7 @@ from mahjong.hand import (
     choose_open_discard,
     full_counts,
     kan_count,
+    red_after_discard,
     own_kan_options,
     win_form,
     win_score,
@@ -23,7 +24,7 @@ from mahjong.policy import choose_discard
 from mahjong.ron import ron_check, ron_points
 from mahjong.scoring import tsumo_context
 from mahjong.tiles import KIND_COUNT
-from mahjong.wall import DEAD_WALL_SIZE, build_wall
+from mahjong.wall import DEAD_WALL_SIZE, build_wall, is_red_tile, tile_kind
 
 # 配牌の枚数（1家あたり）
 HAND_SIZE = 13
@@ -55,7 +56,9 @@ class IllegalAction(Exception):
 #     "passed": "家ごとの見逃しの状態（フリテン）",
 #     "melds": "家ごとの副露の列。(型, 番号) の組の列",
 #     "kans": "局全体の槓の数",
-#     "rinshan_pos": "次に引く嶺上牌の位置（王牌の先頭から）"
+#     "rinshan_pos": "次に引く嶺上牌の位置（王牌の先頭から）",
+#     "reds": "家ごとの、赤い5を持っている種類の集合（手牌と副露）",
+#     "discard_red": "家ごとの捨て牌が赤い5かどうか（捨て牌と同じ順）"
 #   },
 #   "補足": ["状態は不変のため、行動の適用は新しい値を返す"]
 # }
@@ -73,6 +76,8 @@ class RoundState:
     melds: tuple[tuple[tuple[str, int], ...], ...] = ((),) * SEAT_COUNT
     kans: int = 0
     rinshan_pos: int = 0
+    reds: tuple[frozenset, ...] = (frozenset(),) * SEAT_COUNT
+    discard_red: tuple[tuple[bool, ...], ...] = ((),) * SEAT_COUNT
 
 
 # JSON-like comment
@@ -87,7 +92,11 @@ def start_round(seed: int) -> RoundState:
     # 牌山を作り、先頭から13枚ずつ配る
     wall = build_wall(seed)
     hands = tuple(
-        tuple(sorted(wall[seat * HAND_SIZE:(seat + 1) * HAND_SIZE]))
+        tuple(sorted(tile_kind(tile) for tile in wall[seat * HAND_SIZE:(seat + 1) * HAND_SIZE]))
+        for seat in range(SEAT_COUNT)
+    )
+    reds = tuple(
+        frozenset(tile_kind(tile) for tile in wall[seat * HAND_SIZE:(seat + 1) * HAND_SIZE] if is_red_tile(tile))
         for seat in range(SEAT_COUNT)
     )
     # 配った分だけ山の位置を進める
@@ -98,6 +107,7 @@ def start_round(seed: int) -> RoundState:
         turn=0,
         draw_pos=HAND_SIZE * SEAT_COUNT,
         rinshan_pos=len(wall) - DEAD_WALL_SIZE,
+        reds=reds,
     )
 
 
@@ -115,7 +125,7 @@ def draw(state: RoundState) -> tuple[RoundState, int | None]:
     if state.draw_pos >= live_end:
         return state, None
     tile = state.wall[state.draw_pos]
-    return _add_to_hand(replace(state, draw_pos=state.draw_pos + 1), tile), tile
+    return _add_to_hand(replace(state, draw_pos=state.draw_pos + 1), tile), tile_kind(tile)
 
 
 # JSON-like comment
@@ -127,7 +137,7 @@ def draw(state: RoundState) -> tuple[RoundState, int | None]:
 # }
 def rinshan_draw(state: RoundState) -> tuple[RoundState, int]:
     tile = state.wall[state.rinshan_pos]
-    return _add_to_hand(replace(state, rinshan_pos=state.rinshan_pos + 1), tile), tile
+    return _add_to_hand(replace(state, rinshan_pos=state.rinshan_pos + 1), tile), tile_kind(tile)
 
 
 # JSON-like comment
@@ -137,9 +147,13 @@ def rinshan_draw(state: RoundState) -> tuple[RoundState, int]:
 #   "戻り値": { "state": "加えた後の状態" }
 # }
 def _add_to_hand(state: RoundState, tile: int) -> RoundState:
+    kind = tile_kind(tile)
     hands = list(state.hands)
-    hands[state.turn] = tuple(sorted(hands[state.turn] + (tile,)))
-    return replace(state, hands=tuple(hands), last_draw=tile)
+    hands[state.turn] = tuple(sorted(hands[state.turn] + (kind,)))
+    reds = list(state.reds)
+    if is_red_tile(tile):
+        reds[state.turn] = reds[state.turn] | {kind}
+    return replace(state, hands=tuple(hands), last_draw=kind, reds=tuple(reds))
 
 
 # JSON-like comment
@@ -167,11 +181,16 @@ def discard(state: RoundState, kind: int, declare_riichi: bool = False) -> Round
     if kind not in hand:
         raise IllegalAction(f"手牌にない牌は捨てられません: {kind}")
     # 同じ種類が複数あっても、1枚だけ取り除く
+    reds_after, red_discarded = red_after_discard(state.reds[state.turn], hand.count(kind), kind)
     hand.remove(kind)
     hands = list(state.hands)
     hands[state.turn] = tuple(hand)
     discards = list(state.discards)
     discards[state.turn] = discards[state.turn] + (kind,)
+    reds = list(state.reds)
+    reds[state.turn] = reds_after
+    discard_red = list(state.discard_red)
+    discard_red[state.turn] = discard_red[state.turn] + (red_discarded,)
     riichi = list(state.riichi)
     if declare_riichi:
         riichi[state.turn] = True
@@ -186,6 +205,8 @@ def discard(state: RoundState, kind: int, declare_riichi: bool = False) -> Round
         last_draw=None,
         riichi=tuple(riichi),
         passed=tuple(passed),
+        reds=tuple(reds),
+        discard_red=tuple(discard_red),
     )
 
 
@@ -256,9 +277,10 @@ def _resolve(state: RoundState, discarder: int, kind: int):
     called = False
     while True:
         counts_all = [_counts(hand) for hand in state.hands]
+        red_counts = tuple(len(reds) for reds in state.reds)
         seats, blocked = ron_check(
             counts_all, state.discards, state.riichi, state.passed, state.wall,
-            discarder, kind, state.melds, state.kans,
+            discarder, kind, state.melds, state.kans, red_counts, state.discard_red[discarder][-1],
         )
         # フリテンで見逃した家は、同巡（立直中は局の終わり）までロンできない
         passed = list(state.passed)
@@ -281,7 +303,11 @@ def _resolve(state: RoundState, discarder: int, kind: int):
         hands[caller] = _hand_tuple(concealed)
         all_melds = list(state.melds)
         all_melds[caller] = melds
-        state = replace(state, hands=tuple(hands), melds=tuple(all_melds), turn=caller)
+        # 鳴いた牌が赤い5なら、鳴いた家の副露に赤い5が加わる
+        reds = list(state.reds)
+        if state.discard_red[discarder][-1]:
+            reds[caller] = reds[caller] | {kind}
+        state = replace(state, hands=tuple(hands), melds=tuple(all_melds), turn=caller, reds=tuple(reds))
         called = True
         # 大明槓なら、嶺上牌を引いて和了を確かめる
         if option[0] == MELD_KAN:
@@ -369,6 +395,7 @@ def ron_score(state: RoundState, seat: int):
     kind = state.discards[discarder][-1]
     return ron_points(
         _counts(state.hands[seat]), seat, kind, state.wall, state.riichi[seat], state.melds[seat], state.kans,
+        len(state.reds[seat]), state.discard_red[discarder][-1],
     )
 
 
@@ -381,6 +408,7 @@ def ron_score(state: RoundState, seat: int):
 def _tsumo_context(state: RoundState, counts: list[int]):
     riichi = state.riichi[state.turn]
     dora = count_dora(full_counts(counts, state.melds[state.turn]), state.wall, riichi, state.kans)
+    dora += len(state.reds[state.turn])
     return tsumo_context(state.turn, riichi=riichi, dora=dora)
 
 
