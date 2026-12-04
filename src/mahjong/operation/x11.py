@@ -191,6 +191,17 @@ class X11Backend:
         return bool((keys.raw[code // 8] >> (code % 8)) & 1)
 
 
+    # JSON-like comment
+    # {
+    #   "責務": { "button_is_down": "マウスのボタンが今押されているかを読む（確認用）" },
+    #   "引数": { "button": "ボタン番号" },
+    #   "戻り値": { "down": "押されていれば真" }
+    # }
+    def button_is_down(self, button: int) -> bool:
+        _, _, mask = self.pointer()
+        return bool(mask & button_mask(button))
+
+
 # JSON-like comment
 # {
 #   "責務": { "button_mask": "ボタン番号を、XQueryPointer のマスクのビットへ変える" },

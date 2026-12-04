@@ -6,8 +6,8 @@
 - 結果:
   - 入力の層（`src/mahjong/operation/`）を実装した。座標の変換、入力イベント、送り先の約束、緊急停止、確認モード、実行器。
   - Linux（X11）の入力（XTEST）を実装し、Xvfb の上で「移動・ボタンの押下と離し・キーの押下と離し」が期待どおり X サーバーに現れることを、CI（`.github/workflows/tests.yml`）で確かめる。
-  - Windows と macOS の入力は未実装。実機が無いため、この環境では確かめられない。
-- 状態: Linux（X11）は実装済み（CI の結果は下の「検証」を参照）。Windows・macOS・Wayland は未実装。
+  - Windows（SendInput と SetCursorPos）と macOS（CGEvent）の入力を実装した。実機は無いので、各OSの CI ランナーで同じ種類の検証を行う。
+- 状態: Linux（X11）、Windows、macOS は実装済み（CI の結果は下の「検証」を参照）。Wayland は未実装。
 - 最終確認日: 2026-12-04
 - 親ページ: [設計書の目次](../README.md)
 - 関連機能・ADR: [操作の設定](operation.md)、[ADR-0009](../decisions/0009-operation-input-method.md)
@@ -23,8 +23,8 @@
 | OS | 候補 | 必要な権限 | 状態 |
 | --- | --- | --- | --- |
 | Linux（X11） | XTEST 拡張（libXtst を ctypes で呼ぶ） | 通常は不要 | 実装済み。CI（Xvfb）で確認 |
-| Windows | SendInput（入力の合成） | 通常は不要（管理者の画面には届かない場合がある） | 未実装。実機が無い |
-| macOS | CGEventPost（イベントの投稿） | アクセシビリティの許可が必要 | 未実装。実機が無い |
+| Windows | SendInput（入力の合成）、SetCursorPos（移動） | 通常は不要（管理者の画面には届かない場合がある） | 実装済み（`windows.py`）。CI ランナーで確認 |
+| macOS | CGEvent（CGEventPost で投稿） | アクセシビリティなどの許可が必要な場合がある | 実装済み（`macos.py`）。CI ランナーで確認 |
 | Linux（Wayland） | uinput、または XDG RemoteDesktop のポータル | uinput は /dev/uinput へのアクセス権が必要 | 未実装 |
 
 - 出典の注意: Windows・macOS・Wayland の候補は、公開されている二次情報から整理した。各OSの一次情報で確かめるまでは、決定の根拠にしない。
@@ -43,14 +43,15 @@
 
 ## 検証
 
+- Windows と macOS（`tests/test_operation_native.py`）: そのOSの CI ランナーで、移動・ボタンの押下と離し・キーの押下と離し・打牌の列・緊急停止を確かめる。`MAHJONG_REQUIRE_NATIVE=1` で、入力が使えなければ失敗にする。
 - 単体テスト（`tests/test_operation.py`、OS に触らない）: 座標の変換の値、入力の列が期待どおりか（記録用のバックエンドで比べる）、緊急停止（送る前・送っている途中）、確認モード（拒否・単位ごとの承認）。
 - X11 の検証（`tests/test_operation_x11.py`、Xvfb の上）: 移動後のポインタの位置、ボタンを押している間のマスク、キーを押している間の状態、打牌の列の結果、緊急停止後にポインタが動かないこと。
-- CI: `.github/workflows/tests.yml` が、Xvfb と libXtst を入れて、X11 の検証を含む全テストを実行する。`MAHJONG_REQUIRE_X11=1` を設定し、X11 が使えないときは飛ばさず失敗させる。
+- CI: `.github/workflows/tests.yml` が、Linux（Xvfb と libXtst）、Windows、macOS の3つのジョブで検証する。Linux は全テストを実行し、`MAHJONG_REQUIRE_X11=1` で入力が使えなければ失敗させる。Windows と macOS は `MAHJONG_REQUIRE_NATIVE=1` で同様にする。
 - 完了の確認は、CI の実行結果で行う（CI が緑になったことを確認してから、判断記録を更新する）。
 
 ## 未解決事項
 
-- Windows（SendInput）と macOS（CGEventPost）の実装と、各OSの実機での確認。CI のランナーで動かす検証は、実装後に追加する。
+- Windows と macOS の、実機（利用者の環境）での確認。CI のランナーで通っても、利用者の権限・画面の設定で異なることがある。
 - Wayland の方式。
 - 緊急停止のキーの組み合わせ（OSごとに衝突しない組み合わせ）と、グローバルなキーの取得。
 - 確認モードの既定値と、承認の画面。

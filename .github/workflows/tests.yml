@@ -24,3 +24,33 @@ jobs:
         run: xvfb-run -a python3 -m pytest -q -rs tests/test_operation_x11.py
       - name: 全テスト
         run: xvfb-run -a python3 -m pytest -q -rs
+
+  native-windows:
+    name: 入力の検証（Windows、SendInput）
+    runs-on: windows-latest
+    env:
+      MAHJONG_REQUIRE_NATIVE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: pytest と実験用のライブラリを入れる
+        run: python -m pip install "pytest>=8" numpy pillow
+      - name: 入力の検証（SetCursorPos と SendInput の結果を確かめる）
+        run: python -m pytest -q -rs tests/test_operation.py tests/test_operation_native.py
+
+  native-macos:
+    name: 入力の検証（macOS、CGEvent）
+    runs-on: macos-latest
+    env:
+      MAHJONG_REQUIRE_NATIVE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: pytest と実験用のライブラリを入れる
+        run: python3 -m pip install "pytest>=8" numpy pillow
+      - name: 入力の検証（CGEvent の結果を確かめる）
+        run: python3 -m pytest -q -rs tests/test_operation.py tests/test_operation_native.py
