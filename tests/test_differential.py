@@ -211,3 +211,23 @@ def test_meld_states_agree_and_calls_happen():
         assert tuple(tuple(m) for m in fast.melds) == tuple(state.melds)
         calls_seen += sum(len(m) for m in state.melds)
     assert calls_seen > 0
+
+
+def test_kans_happen_and_agree():
+    # 槓（加槓・暗槓・大明槓）が実際に起き、槓の数と嶺上牌の位置が両経路で一致すること
+    from mahjong.reference import start_round
+
+    kans_seen = 0
+    for seed in range(SEED_COUNT):
+        state = start_round(seed)
+        fast = FastRound(seed)
+        while True:
+            state, ref_event = play_turn(state)
+            fast_event = fast.play_turn()
+            assert fast_event == ref_event
+            if ref_event not in ("discard", "call"):
+                break
+        assert state.kans == fast.kans
+        assert state.rinshan_pos == fast.rinshan_pos
+        kans_seen += state.kans
+    assert kans_seen > 0

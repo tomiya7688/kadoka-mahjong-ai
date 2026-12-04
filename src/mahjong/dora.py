@@ -42,6 +42,24 @@ def indicators(wall: tuple[int, ...]) -> tuple[int, int]:
 
 # JSON-like comment
 # {
+#   "責務": { "indicator_kinds": "槓の数に応じて、表示牌と裏ドラ表示牌の種類を並べる" },
+#   "処理": [
+#     "王牌の先頭4枚は嶺上牌に使う",
+#     "表示牌は王牌の5番目から2枚ずつ、槓の数+1枚",
+#     "裏ドラ表示牌は表示牌の1つずつ後ろ"
+#   ],
+#   "引数": { "wall": "牌山（136枚）", "kans": "槓の数（全員の合計）" },
+#   "戻り値": { "dora": "表示牌の種類の列", "ura": "裏ドラ表示牌の種類の列" }
+# }
+def indicator_kinds(wall: tuple[int, ...], kans: int) -> tuple[list[int], list[int]]:
+    dead_start = len(wall) - DEAD_WALL_SIZE
+    dora = [wall[dead_start + DORA_INDICATOR_INDEX + 2 * i] for i in range(kans + 1)]
+    ura = [wall[dead_start + URA_INDICATOR_INDEX + 2 * i] for i in range(kans + 1)]
+    return dora, ura
+
+
+# JSON-like comment
+# {
 #   "責務": { "count_dora": "手牌に含まれるドラの枚数（表と、立直なら裏を合わせた数）を求める" },
 #   "処理": ["表示牌からドラを決める", "手牌の中のドラの枚数を数える", "立直なら裏ドラ表示牌からも数える"],
 #   "引数": {
@@ -52,9 +70,9 @@ def indicators(wall: tuple[int, ...]) -> tuple[int, int]:
 #   "戻り値": { "count": "ドラの枚数" },
 #   "補足": ["赤ドラは未対応。赤ドラを入れるときは、ここで加える"]
 # }
-def count_dora(counts: list[int] | tuple[int, ...], wall: tuple[int, ...], riichi: bool) -> int:
-    dora_indicator, ura_indicator = indicators(wall)
-    total = counts[dora_of(dora_indicator)]
+def count_dora(counts: list[int] | tuple[int, ...], wall: tuple[int, ...], riichi: bool, kans: int = 0) -> int:
+    dora, ura = indicator_kinds(wall, kans)
+    total = sum(counts[dora_of(kind)] for kind in dora)
     if riichi:
-        total += counts[dora_of(ura_indicator)]
+        total += sum(counts[dora_of(kind)] for kind in ura)
     return total

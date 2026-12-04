@@ -54,7 +54,7 @@ def is_furiten(counts13, discards, melds=()) -> bool:
 #   },
 #   "補足": ["見逃しの記録は、呼び出し元が状態に反映する（同巡は自分の打牌で解除、立直中は局の終わりまで）"]
 # }
-def ron_check(hands, discards, riichi, passed, wall, discarder: int, kind: int, melds=NO_MELDS):
+def ron_check(hands, discards, riichi, passed, wall, discarder: int, kind: int, melds=NO_MELDS, kans: int = 0):
     seats: list[int] = []
     blocked: list[int] = []
     for step in range(1, SEAT_COUNT):
@@ -66,7 +66,7 @@ def ron_check(hands, discards, riichi, passed, wall, discarder: int, kind: int, 
         counts[kind] += 1
         if not win_form(counts, seat_melds):
             continue
-        if ron_points(hand, seat, kind, wall, riichi[seat], seat_melds) is None:
+        if ron_points(hand, seat, kind, wall, riichi[seat], seat_melds, kans) is None:
             continue
         if passed[seat] or is_furiten(hand, discards[seat], seat_melds):
             blocked.append(seat)
@@ -107,8 +107,8 @@ def ron_candidates(hands, discards, riichi, wall, discarder: int, kind: int) -> 
 #   },
 #   "戻り値": { "score": "点数の結果。役がなければ None" }
 # }
-def ron_points(counts13, seat: int, kind: int, wall, riichi: bool, melds=()) -> Score | None:
+def ron_points(counts13, seat: int, kind: int, wall, riichi: bool, melds=(), kans: int = 0) -> Score | None:
     counts = list(counts13)
     counts[kind] += 1
-    dora = count_dora(full_counts(counts, melds), wall, riichi)
+    dora = count_dora(full_counts(counts, melds), wall, riichi, kans)
     return win_score(counts, melds, kind, ron_context(seat, riichi=riichi, dora=dora))

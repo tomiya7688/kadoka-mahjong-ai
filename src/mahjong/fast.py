@@ -5,13 +5,18 @@
 
 from mahjong.dora import count_dora
 from mahjong.hand import (
+    MAX_KANS,
     apply_call,
+    apply_own_kan,
     choose_call,
     choose_open_discard,
     full_counts,
+    kan_count,
+    own_kan_options,
     win_form,
     win_score,
 )
+from mahjong.open_hand import MELD_KAN
 from mahjong.policy import choose_discard
 from mahjong.ron import ron_check, ron_points
 from mahjong.scoring import Score, tsumo_context
@@ -37,13 +42,18 @@ SEAT_COUNT = 4
 #     "riichi": "家ごとの立直の状態",
 #     "result": "局の結果。参照経路の RoundState.result と同じ形",
 #     "passed": "家ごとの見逃しの状態（フリテン）",
-#     "melds": "家ごとの副露の列。(種類, 番号) の組の列"
+#     "melds": "家ごとの副露の列。(型, 番号) の組の列",
+#     "kans": "局全体の槓の数",
+#     "rinshan_pos": "次に引く嶺上牌の位置"
 #   },
 #   "処理": ["行動ごとに新しいオブジェクトを作らず、既存の配列を書き換える"],
 #   "補足": ["状態は対局の外へ公開しない。外へは参照経路と同じ形の値に変換して渡す"]
 # }
 class FastRound:
-    __slots__ = ("wall", "counts", "discards", "turn", "draw_pos", "last_draw", "riichi", "result", "passed", "melds")
+    __slots__ = (
+        "wall", "counts", "discards", "turn", "draw_pos", "last_draw", "riichi", "result",
+        "passed", "melds", "kans", "rinshan_pos",
+    )
 
     # JSON-like comment
     # {
@@ -66,14 +76,17 @@ class FastRound:
         self.result: tuple | None = None
         self.passed = [False] * SEAT_COUNT
         self.melds: list[tuple] = [() for _ in range(SEAT_COUNT)]
+        self.kans = 0
+        self.rinshan_pos = len(self.wall) - DEAD_WALL_SIZE
 
     # JSON-like comment
     # {
-    #   "責務": { "play_turn": "現在の手番の家が、ツモして和了するか、打牌する。打牌には他家の和了と副露の判定を含む" },
+    #   "責務": { "play_turn": "現在の手番の家が、ツモして和了するか、槓をするか、打牌する。打牌には他家の和了と副露の判定を含む" },
     #   "処理": [
     #     "山が尽きていれば流局とする",
     #     "引いた牌を枚数配列に加える",
     #     "和了形で役があれば tsumo とする",
+    #     "加槓・暗槓を行い、嶺上牌を引いて和了を確かめる（上限まで繰り返す）",
     #     "副露していれば単純な規則、そうでなければ打牌の方針に従って捨てる",
     #     "捨て牌に対して _resolve で他家の和了と副露を調べる"
     #   ],
@@ -92,16 +105,27 @@ class FastRound:
         hand = self.counts[turn]
         hand[tile] += 1
         self.last_draw = tile
-        melds = self.melds[turn]
-        # 和了形で役があれば和了として終える（参照経路と同じ規則）
-        if win_form(hand, melds) and win_score(hand, melds, tile, self._context(hand)) is not None:
-            self.result = ("tsumo", turn)
+        if self._tsumo_if_win(turn, tile):
             return "tsumo"
+        # 加槓・暗槓を、できる限り行う
+        while self.kans < MAX_KANS:
+            options = own_kan_options(self.counts[turn], self.melds[turn])
+            if not options:
+                break
+            self._own_kan(turn, options[0])
+            if self._four_kan_abort():
+                self.result = ("ryukyoku",)
+                return "ryukyoku"
+            rinshan = self._rinshan_draw(turn)
+            if self._tsumo_if_win(turn, rinshan):
+                return "tsumo"
+        hand = self.counts[turn]
+        melds = self.melds[turn]
         # 打牌: 副露していれば単純な規則、そうでなければ打牌の方針に従う
         if melds:
             kind, declare = choose_open_discard(hand), False
         else:
-            kind, declare = choose_discard(hand, tile, self.riichi[turn])
+            kind, declare = choose_discard(hand, self.last_draw, self.riichi[turn])
         hand[kind] -= 1
         self.discards[turn].append(kind)
         if declare:
@@ -117,18 +141,19 @@ class FastRound:
     #   "責務": { "_resolve": "捨て牌に対して、ロン・副露を順に調べ、局の進行を決める" },
     #   "処理": [
     #     "他家のロンを調べる。3家なら流局、1家か2家ならロン和了とする",
-    #     "誰もロンしなければ、ポン（どの家でも）かチー（次の家だけ）を調べる",
+    #     "誰もロンしなければ、大明槓・ポン（どの家でも）かチー（次の家だけ）を調べる",
+    #     "大明槓なら嶺上牌を引いて和了を確かめる。四槓散了なら流局とする",
     #     "副露があれば、その家の枚数と副露を更新し、続けてその家が打牌する。同じ判定を繰り返す"
     #   ],
     #   "引数": { "discarder": "捨てた家", "kind": "捨てた牌の種類" },
-    #   "戻り値": { "event": "ron、ryukyoku、call、discard のいずれか" }
+    #   "戻り値": { "event": "ron、ryukyoku、tsumo、call、discard のいずれか" }
     # }
     def _resolve(self, discarder: int, kind: int) -> str:
         called = False
         while True:
             seats, blocked = ron_check(
                 self.counts, self.discards, self.riichi, self.passed, self.wall,
-                discarder, kind, self.melds,
+                discarder, kind, self.melds, self.kans,
             )
             for seat in blocked:
                 self.passed[seat] = True
@@ -138,22 +163,84 @@ class FastRound:
             if seats:
                 self.result = ("ron", tuple(seats), discarder)
                 return "ron"
-            choice = choose_call(self.counts, self.melds, self.riichi, discarder, kind)
+            choice = choose_call(
+                self.counts, self.melds, self.riichi, discarder, kind,
+                kan_allowed=self.kans < MAX_KANS,
+            )
             if choice is None:
                 return "call" if called else "discard"
             caller, option = choice
             concealed, melds = apply_call(self.counts[caller], self.melds[caller], option, kind)
             self.counts[caller] = concealed
             self.melds[caller] = melds
+            self.turn = caller
+            called = True
+            # 大明槓なら、嶺上牌を引いて和了を確かめる
+            if option[0] == MELD_KAN:
+                self.kans += 1
+                if self._four_kan_abort():
+                    self.result = ("ryukyoku",)
+                    return "ryukyoku"
+                rinshan = self._rinshan_draw(caller)
+                if self._tsumo_if_win(caller, rinshan):
+                    return "tsumo"
             # 鳴いた家が続けて打牌する（ツモはしない）
-            kind = choose_open_discard(concealed)
-            concealed[kind] -= 1
+            kind = choose_open_discard(self.counts[caller])
+            self.counts[caller][kind] -= 1
             self.discards[caller].append(kind)
             self.passed[caller] = False
             self.turn = (caller + 1) % SEAT_COUNT
             self.last_draw = None
             discarder = caller
-            called = True
+
+    # JSON-like comment
+    # {
+    #   "責務": { "_tsumo_if_win": "指定の家が指定の牌で和了する形と役を持つなら、ツモ和了の結果にする" },
+    #   "引数": { "seat": "手番の家", "tile": "和了牌（直前に引いた牌）" },
+    #   "戻り値": { "won": "ツモ和了なら真" }
+    # }
+    def _tsumo_if_win(self, seat: int, tile: int) -> bool:
+        hand = self.counts[seat]
+        melds = self.melds[seat]
+        if win_form(hand, melds) and win_score(hand, melds, tile, self._context_for(seat, hand)) is not None:
+            self.result = ("tsumo", seat)
+            return True
+        return False
+
+    # JSON-like comment
+    # {
+    #   "責務": { "_own_kan": "自分の手番の加槓・暗槓を行い、手牌と副露と槓の数を変える" },
+    #   "引数": { "seat": "槓をする家", "option": "(型, 番号) の組" }
+    # }
+    def _own_kan(self, seat: int, option) -> None:
+        concealed, melds = apply_own_kan(self.counts[seat], self.melds[seat], option)
+        self.counts[seat] = concealed
+        self.melds[seat] = melds
+        self.kans += 1
+
+    # JSON-like comment
+    # {
+    #   "責務": { "_rinshan_draw": "槓の後に、指定の家が嶺上牌を1枚引く" },
+    #   "引数": { "seat": "引く家" },
+    #   "戻り値": { "tile": "引いた嶺上牌の種類" }
+    # }
+    def _rinshan_draw(self, seat: int) -> int:
+        tile = self.wall[self.rinshan_pos]
+        self.rinshan_pos += 1
+        self.counts[seat][tile] += 1
+        self.last_draw = tile
+        return tile
+
+    # JSON-like comment
+    # {
+    #   "責務": { "_four_kan_abort": "四槓散了（4つ目の槓で、槓が2人以上の家にまたがる）かを判定する" },
+    #   "戻り値": { "abort": "四槓散了なら真" }
+    # }
+    def _four_kan_abort(self) -> bool:
+        if self.kans != MAX_KANS:
+            return False
+        owners = [seat for seat in range(SEAT_COUNT) if kan_count(self.melds[seat]) > 0]
+        return len(owners) > 1
 
     # JSON-like comment
     # {
@@ -177,7 +264,9 @@ class FastRound:
             return None
         discarder = self.result[2]
         kind = self.discards[discarder][-1]
-        return ron_points(self.counts[seat], seat, kind, self.wall, self.riichi[seat], self.melds[seat])
+        return ron_points(
+            self.counts[seat], seat, kind, self.wall, self.riichi[seat], self.melds[seat], self.kans,
+        )
 
     # JSON-like comment
     # {
@@ -186,9 +275,18 @@ class FastRound:
     #   "戻り値": { "ctx": "ツモ和了の状況" }
     # }
     def _context(self, hand: list[int]):
-        riichi = self.riichi[self.turn]
-        dora = count_dora(full_counts(hand, self.melds[self.turn]), self.wall, riichi)
-        return tsumo_context(self.turn, riichi=riichi, dora=dora)
+        return self._context_for(self.turn, hand)
+
+    # JSON-like comment
+    # {
+    #   "責務": { "_context_for": "指定の家の、和了の状況（立直、ドラ、親、風）を作る" },
+    #   "引数": { "seat": "和了する家", "hand": "その家の門前の枚数（長さ34）" },
+    #   "戻り値": { "ctx": "和了の状況" }
+    # }
+    def _context_for(self, seat: int, hand: list[int]):
+        riichi = self.riichi[seat]
+        dora = count_dora(full_counts(hand, self.melds[seat]), self.wall, riichi, self.kans)
+        return tsumo_context(seat, riichi=riichi, dora=dora)
 
     # JSON-like comment
     # {
