@@ -213,6 +213,48 @@ def softmax_predict(W: np.ndarray, X: np.ndarray) -> np.ndarray:
 
 # JSON-like comment
 # {
+#   "責務": { "train_mlp": "1つの隠れ層を持つ多層パーセプトロン（非線形）を、勾配降下で訓練する" },
+#   "引数": { "X": "訓練の特徴量", "y": "正解", "hidden": "隠れ層の大きさ", "epochs": "回数", "lr": "学習率", "seed": "乱数の種" },
+#   "戻り値": { "params": "(W1, b1, W2, b2) の組" }
+# }
+def train_mlp(X, y, hidden: int = 128, epochs: int = 400, lr: float = 2.0, seed: int = 0):
+    rng = np.random.default_rng(seed)
+    W1 = rng.normal(0, np.sqrt(2 / X.shape[1]), (X.shape[1], hidden))
+    b1 = np.zeros(hidden)
+    W2 = rng.normal(0, np.sqrt(2 / hidden), (hidden, len(KINDS)))
+    b2 = np.zeros(len(KINDS))
+    onehot = np.eye(len(KINDS))[y]
+    for _ in range(epochs):
+        h = np.maximum(X @ W1 + b1, 0.0)
+        logits = h @ W2 + b2
+        logits -= logits.max(axis=1, keepdims=True)
+        probs = np.exp(logits)
+        probs /= probs.sum(axis=1, keepdims=True)
+        d_logits = (probs - onehot) / len(y)
+        dW2 = h.T @ d_logits
+        db2 = d_logits.sum(axis=0)
+        dh = (d_logits @ W2.T) * (h > 0)
+        W1 -= lr * (X.T @ dh)
+        b1 -= lr * dh.sum(axis=0)
+        W2 -= lr * dW2
+        b2 -= lr * db2
+    return W1, b1, W2, b2
+
+
+# JSON-like comment
+# {
+#   "責務": { "mlp_predict": "訓練した多層パーセプトロンで、種類を予測する" },
+#   "引数": { "params": "train_mlp の結果", "X": "判定する特徴量" },
+#   "戻り値": { "pred": "予測の種類の配列" }
+# }
+def mlp_predict(params, X) -> np.ndarray:
+    W1, b1, W2, b2 = params
+    h = np.maximum(X @ W1 + b1, 0.0)
+    return np.argmax(h @ W2 + b2, axis=1)
+
+
+# JSON-like comment
+# {
 #   "責務": { "evaluate": "訓練と評価のデザインを決めて、照合と分類器の正解率と判定時間を求める" },
 #   "引数": { "train_images": "訓練に使う画像", "test_images": "評価に使う画像", "kind": "特徴の種類" },
 #   "戻り値": { "result": "方式ごとの {clean, augmented, ms} の辞書" }
@@ -225,8 +267,11 @@ def evaluate(train_images: dict, test_images: dict, kind: str) -> dict:
     W = train_softmax(X_train, y_train)
     methods = {
         "照合": lambda X: template_predict(templates, X),
-        "分類器": lambda X: softmax_predict(W, X),
+        "分類器（線形）": lambda X: softmax_predict(W, X),
     }
+    if kind == "hog":
+        mlp = train_mlp(X_train, y_train)
+        methods["分類器（非線形、MLP）"] = lambda X: mlp_predict(mlp, X)
     result = {}
     for name, predict in methods.items():
         start = time.perf_counter()
