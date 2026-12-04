@@ -116,7 +116,7 @@ sequenceDiagram
 ## 関連資料
 
 - 関連機能・ADR: [ADR-0001](../decisions/0001-use-python.md)、[ADR-0002](../decisions/0002-fast-battle-path.md)、[ADR-0006](../decisions/0006-standard-rules.md)、[採用ルール](rules.md)
-- 実装とテストの場所: `src/mahjong/`（牌 `tiles.py`、山 `wall.py`、和了判定 `agari.py`、参照経路 `reference.py`、対戦経路 `fast.py`）、テストは `tests/`
+- 実装とテストの場所: `src/mahjong/`（牌 `tiles.py`、山 `wall.py`、和了判定 `agari.py`、参照経路 `reference.py`、対戦経路 `fast.py`、点数 `scoring.py`）、テストは `tests/`（`test_scoring.py` は既知の例で翻・符・点数を確かめる）
 - テストの実行: `python3 -m pytest -q`
 
 ## 実装の状況（Issue #6）
@@ -130,7 +130,7 @@ sequenceDiagram
 | 差分検証（300局の一致、和了と流局の両方を含む） | 実装済み |
 | 打牌の方針 | 検証用の単純な規則（手牌の最小の種類を捨てる）。AIの判断ではない |
 | 鳴き（ポン・チー・カン）、リーチ、副露 | 未実装 |
-| 役と点数の計算 | 未実装 |
+| 役と点数の計算（門前の役・七対子・符・点数・数え役満まで） | 実装済み（`src/mahjong/scoring.py`）。副露の役・役満・色の役（混一色・清一色など）は未実装 |
 | 赤ドラ | 未実装（[採用ルール](rules.md) の未決定事項） |
 | 性能の計測と数値目標 | 未実装 |
 
