@@ -18,8 +18,8 @@ jobs:
           python-version: "3.13"
       - name: X11 の仮想ディスプレイと libXtst を入れる
         run: sudo apt-get update && sudo apt-get install -y xvfb libx11-6 libxtst6
-      - name: pytest を入れる
-        run: python3 -m pip install "pytest>=8"
+      - name: pytest と実験用のライブラリを入れる
+        run: python3 -m pip install "pytest>=8" numpy pillow
       - name: 入力の検証（X11 の XTEST を Xvfb の上で確かめる）
         run: xvfb-run -a python3 -m pytest -q -rs tests/test_operation_x11.py
       - name: 全テスト
