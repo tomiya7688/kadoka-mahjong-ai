@@ -132,3 +132,63 @@ def test_ron_results_agree():
                 assert ref_score is not None
                 assert ref_score == fast.ron_score(seat)
     print("ron rounds:", ron_seen)
+
+
+def test_settlement_agrees_and_conserves_points():
+    # 精算の結果が両経路で同じになり、持ち点と供託の合計が変わらないこと
+    from mahjong.reference import ron_score, start_round, tsumo_score
+    from mahjong.settlement import settle
+
+    total = 25000 * 4
+    checked = 0
+    for seed in range(SEED_COUNT):
+        state = start_round(seed)
+        fast = FastRound(seed)
+        while True:
+            state, ref_event = play_turn(state)
+            fast_event = fast.play_turn()
+            assert fast_event == ref_event
+            if ref_event != "discard":
+                break
+        points = (25000,) * 4
+        riichi = tuple(state.riichi)
+        # 参照経路と対戦経路で、和了の点数と手牌の枚数を取り出す
+        if ref_event == "tsumo":
+            winner = state.result[1]
+            scores = {winner: tsumo_score(state)}
+            result = ("tsumo", winner)
+        elif ref_event == "ron":
+            winners = state.result[1]
+            scores = {seat: ron_score(state, seat) for seat in winners}
+            result = state.result
+        else:
+            scores = {}
+            result = ("ryukyoku",)
+        counts = [_to_counts(hand) for hand in state.hands]
+        ref = settle(result, counts, riichi, scores, points, 0)
+
+        # 対戦経路の精算も同じ入力で行い、結果が一致すること
+        fast_scores = {}
+        if ref_event == "tsumo":
+            fast_scores = {fast.turn: fast.tsumo_score()}
+        elif ref_event == "ron":
+            fast_scores = {seat: fast.ron_score(seat) for seat in state.result[1]}
+        fast_result = ("tsumo", fast.turn) if ref_event == "tsumo" else result
+        fast_settled = settle(fast_result, fast.counts, fast.riichi, fast_scores, points, 0)
+        assert fast_settled == ref
+        assert sum(ref.points) + ref.pot == total
+        checked += 1
+    assert checked == SEED_COUNT
+
+
+def _to_counts(hand):
+    # JSON-like comment
+    # {
+    #   "責務": { "_to_counts": "手牌の種類の列を、種類ごとの枚数の列に変換する" },
+    #   "引数": { "hand": "牌の種類の列" },
+    #   "戻り値": { "counts": "牌の種類ごとの枚数（長さ34）" }
+    # }
+    counts = [0] * 34
+    for kind in hand:
+        counts[kind] += 1
+    return counts
