@@ -21,7 +21,9 @@ from mahjong.scoring import (
     _standard_kinds,
     _waits,
     _yakuhai,
+    score_yakuman,
 )
+from mahjong.yakuman import standard_units, units_total
 from mahjong.tiles import KIND_COUNT
 
 # 副露の種類: ポン（"p"、刻子の種類）、チー（"c"、順子の最小の種類）
@@ -68,10 +70,18 @@ def score_open_hand(concealed, melds, win_kind: int, ctx: Context) -> Score | No
     chied = [kind for kind_type, kind in melds if kind_type == MELD_CHI]
     groups = 4 - len(melds)
     best: tuple[int, int, tuple[tuple[str, int], ...]] | None = None
+    yakuman_best: list[tuple[str, int]] | None = None
     for pair, triplets, seqs in _open_decompositions(tuple(concealed), groups):
         for wait_name, wait_fu in _waits(pair, list(seqs), list(triplets), win_kind):
             # ロンで完成した刻子は明刻になる
             open_kind = win_kind if (not ctx.tsumo and win_kind in triplets and concealed[win_kind] == 3) else None
+            # 役満は副露があっても成立する（四暗刻は副露では成立しない）
+            units = standard_units(
+                pair, list(triplets) + ponned, list(seqs) + chied,
+                len(triplets) - (1 if open_kind is not None else 0), False, False,
+            )
+            if units and (yakuman_best is None or units_total(units) > units_total(yakuman_best)):
+                yakuman_best = units
             yaku, fu = _open_yaku_and_fu(pair, triplets, seqs, ponned, chied, (wait_name, wait_fu), open_kind, ctx)
             han_yaku = sum(h for _, h in yaku)
             if han_yaku == 0:
@@ -79,6 +89,9 @@ def score_open_hand(concealed, melds, win_kind: int, ctx: Context) -> Score | No
             han = han_yaku + ctx.dora
             if best is None or (han, fu) > (best[0], best[1]):
                 best = (han, fu, tuple(yaku))
+    # 役満があれば、通常の役より優先する
+    if yakuman_best:
+        return score_yakuman(yakuman_best, ctx)
     if best is None:
         return None
 

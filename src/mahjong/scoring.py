@@ -9,6 +9,7 @@ from functools import lru_cache
 from typing import Optional
 
 from mahjong.tiles import KIND_COUNT
+from mahjong.yakuman import chuuren_units, kokushi_units, standard_units, units_total
 
 # 風牌の種類の番号（東・南・西・北）。0〜3 の風の番号を 27 に足したもの
 WIND_BASE = 27
@@ -94,6 +95,11 @@ def score_hand(counts: list[int] | tuple[int, ...], win_kind: int, ctx: Context)
         raise ValueError("手牌は14枚でなければなりません")
     if counts[win_kind] == 0:
         raise ValueError("和了牌が手牌にありません")
+
+    # 役満があれば、通常の役より優先する（役満は符と翻を使わない）
+    units = _yakuman_units(counts, win_kind, ctx)
+    if units:
+        return score_yakuman(units, ctx)
 
     # 役のある解釈を集め、翻が多く、同じなら符が多いものを選ぶ
     best: Optional[tuple[int, int, tuple[tuple[str, int], ...]]] = None
@@ -514,3 +520,56 @@ def tsumo_context(seat: int, riichi: bool = False, dora: int = 0) -> Context:
 # }
 def ron_context(seat: int, riichi: bool = False, dora: int = 0) -> Context:
     return Context(riichi=riichi, tsumo=False, dealer=seat == 0, round_wind=0, seat_wind=seat, dora=dora)
+
+
+# JSON-like comment
+# {
+#   "責務": { "_yakuman_units": "門前の和了形について、役満の単位を求める（国士・九蓮は形で、その他は分解から）" },
+#   "処理": [
+#     "国士無双と九蓮宝燈の形なら、その役満を返す",
+#     "標準形の分解と待ちの形ごとに役満を調べ、単位の合計が最も多いものを返す",
+#     "ロンで完成した刻子は明刻として、四暗刻の判定から除く"
+#   ],
+#   "引数": { "counts": "手牌の枚数（長さ34、和了牌を含む）", "win_kind": "和了牌の種類", "ctx": "和了の状況" },
+#   "戻り値": { "units": "(役満の名前, 単位) の列。役満でなければ空" }
+# }
+def _yakuman_units(counts, win_kind: int, ctx: Context):
+    special = kokushi_units(counts, win_kind) + chuuren_units(counts, win_kind)
+    if special:
+        return special
+    best: list[tuple[str, int]] = []
+    best_total = 0
+    for pair, melds in _decompositions(tuple(counts)):
+        triplets = [kind for kind_type, kind in melds if kind_type == "k"]
+        seqs = [kind for kind_type, kind in melds if kind_type == "s"]
+        open_kind = win_kind if (not ctx.tsumo and win_kind in triplets and counts[win_kind] == 3) else None
+        concealed = len(triplets) - (1 if open_kind is not None else 0)
+        for wait_name, _ in _waits(pair, seqs, triplets, win_kind):
+            units = standard_units(pair, triplets, seqs, concealed, True, wait_name == "tanki")
+            total = units_total(units)
+            if total > best_total:
+                best, best_total = units, total
+    return best
+
+
+# JSON-like comment
+# {
+#   "責務": { "score_yakuman": "役満の単位から、点数と支払いを計算する" },
+#   "処理": ["役満の基本点は8000点に単位を掛けた値とする（符と翻は使わない）", "支払いは通常の和了と同じ規則で求める"],
+#   "引数": { "units": "(役満の名前, 単位) の列", "ctx": "和了の状況" },
+#   "戻り値": { "score": "点数の結果" }
+# }
+def score_yakuman(units, ctx: Context) -> Score:
+    total = units_total(units)
+    base = 8000 * total
+    limit = {1: "役満", 2: "ダブル役満", 3: "トリプル役満"}.get(total, f"{total}倍役満")
+    payments, pay_total = _payments(base, ctx)
+    return Score(
+        han=13 * total,
+        fu=0,
+        yaku=tuple((name, 13 * n) for name, n in units),
+        base=base,
+        limit=limit,
+        payments=payments,
+        total=pay_total,
+    )
