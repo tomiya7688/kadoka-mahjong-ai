@@ -60,3 +60,19 @@ def test_candidates_follow_turn_order_from_the_discarder():
     discards = [[], [], [], []]
     riichi = [False] * 4
     assert ron_candidates(hands, discards, riichi, [0] * 136, 2, kind_of_name("7p")) == [3, 1]
+
+
+def test_passed_win_is_blocked_until_the_state_clears_it():
+    # 234m 567m 678s 33p 24p（13枚）は3pで和了できる。見逃しの状態があればロンできない
+    from mahjong.ron import ron_check
+
+    hand = [0] * 34
+    for name in ["2m", "3m", "4m", "5m", "6m", "7m", "6s", "7s", "8s", "3p", "3p", "2p", "4p"]:
+        hand[kind_of_name(name)] += 1
+    hands = [[0] * 34, hand, [0] * 34, [0] * 34]
+    discards = [[], [], [], []]
+    kind = kind_of_name("3p")
+    seats, blocked = ron_check(hands, discards, (False,) * 4, [False] * 4, [0] * 136, 0, kind)
+    assert seats == [1] and blocked == []
+    seats, blocked = ron_check(hands, discards, (False,) * 4, [False, True, False, False], [0] * 136, 0, kind)
+    assert seats == [] and blocked == [1]

@@ -253,6 +253,7 @@ def _standard_yaku_and_fu(pair, triplets, seqs, wait, open_kind, ctx):
     concealed = [kind for kind in triplets if kind != open_kind]
     if len(concealed) >= 3:
         yaku.append(("三暗刻", 2))
+    yaku.extend(_colour_yaku(_standard_kinds(pair, triplets, seqs), open_hand=False))
 
     # 符の計算。平和のツモは20符、平和のロンは30符
     if pinfu:
@@ -285,7 +286,42 @@ def _chiitoi_yaku(counts, ctx):
         yaku.append(("門前清自摸和", 1))
     if all(counts[kind] == 0 or kind not in TERMINAL_OR_HONOR for kind in range(KIND_COUNT)):
         yaku.append(("断么九", 1))
+    yaku.extend(_colour_yaku([kind for kind in range(KIND_COUNT) if counts[kind]], open_hand=False))
     return yaku
+
+
+# JSON-like comment
+# {
+#   "責務": { "_standard_kinds": "標準形の雀頭・刻子・順子から、使われている牌の種類の集合を作る" },
+#   "引数": { "pair": "雀頭の種類", "triplets": "刻子の種類の列", "seqs": "順子の始まりの種類の列" },
+#   "戻り値": { "kinds": "使われている牌の種類の集合" }
+# }
+def _standard_kinds(pair, triplets, seqs):
+    kinds = {pair} | set(triplets)
+    for start in seqs:
+        kinds.update((start, start + 1, start + 2))
+    return kinds
+
+
+# JSON-like comment
+# {
+#   "責務": { "_colour_yaku": "使われている牌が1つの数牌の色だけなら、混一色か清一色の役を返す" },
+#   "処理": [
+#     "数牌の色が1種類で、字牌を含めば混一色（門前3翻、副露2翻）",
+#     "数牌の色が1種類で、字牌がなければ清一色（門前6翻、副露5翻）",
+#     "字牌だけの手（字一色）と、数牌の色が複数の手は、この役に含めない"
+#   ],
+#   "引数": { "kinds": "使われている牌の種類の集合（副露の牌を含む）", "open_hand": "副露を含むなら真" },
+#   "戻り値": { "yaku": "役の名前と翻数の組の列（付かなければ空）" }
+# }
+def _colour_yaku(kinds, open_hand: bool):
+    suits = {kind // 9 for kind in kinds if kind < 27}
+    honors = any(kind >= 27 for kind in kinds)
+    if len(suits) != 1:
+        return []
+    if honors:
+        return [("混一色", 2 if open_hand else 3)]
+    return [("清一色", 5 if open_hand else 6)]
 
 
 # JSON-like comment

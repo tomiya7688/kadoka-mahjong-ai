@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from mahjong.agari import is_agari
 from mahjong.dora import count_dora
 from mahjong.policy import choose_discard
-from mahjong.ron import ron_candidates, ron_points
+from mahjong.ron import ron_check, ron_points
 from mahjong.scoring import Score, score_hand, tsumo_context
 from mahjong.tiles import KIND_COUNT
 from mahjong.wall import DEAD_WALL_SIZE, build_wall
@@ -53,6 +53,7 @@ class RoundState:
     last_draw: int | None = None
     riichi: tuple[bool, ...] = (False,) * SEAT_COUNT
     result: tuple | None = None
+    passed: tuple[bool, ...] = (False,) * SEAT_COUNT
 
 
 # JSON-like comment
@@ -105,6 +106,7 @@ def draw(state: RoundState) -> tuple[RoundState, int | None]:
         draw_pos=state.draw_pos + 1,
         last_draw=tile,
         riichi=state.riichi,
+        passed=state.passed,
     )
     return new_state, tile
 
@@ -135,6 +137,10 @@ def discard(state: RoundState, kind: int, declare_riichi: bool = False) -> Round
     riichi = list(state.riichi)
     if declare_riichi:
         riichi[state.turn] = True
+    # 同巡の見逃しは自分の打牌で解除する（立直中の見逃しは局の終わりまで続く）
+    passed = list(state.passed)
+    if not riichi[state.turn]:
+        passed[state.turn] = False
     return RoundState(
         wall=state.wall,
         hands=tuple(hands),
@@ -143,6 +149,7 @@ def discard(state: RoundState, kind: int, declare_riichi: bool = False) -> Round
         draw_pos=state.draw_pos,
         last_draw=None,
         riichi=tuple(riichi),
+        passed=tuple(passed),
     )
 
 
@@ -176,14 +183,20 @@ def play_turn(state: RoundState) -> tuple[RoundState, str]:
     kind, declare = choose_discard(counts, tile, drawn_state.riichi[turn])
     after = discard(drawn_state, kind, declare)
     # 他家のロンを調べる（捨てた家の次から順に）
-    seats = ron_candidates(
+    seats, blocked = ron_check(
         [_counts(hand) for hand in after.hands],
         after.discards,
         after.riichi,
+        after.passed,
         after.wall,
         turn,
         kind,
     )
+    # フリテンで見逃した家は、同巡（または立直中なら局の終わり）までロンできない
+    passed = list(after.passed)
+    for seat in blocked:
+        passed[seat] = True
+    after = replace(after, passed=tuple(passed))
     if len(seats) == SEAT_COUNT - 1:
         return replace(after, result=("ryukyoku",)), "ryukyoku"
     if seats:

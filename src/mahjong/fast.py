@@ -7,7 +7,7 @@ from mahjong.agari import is_agari
 from mahjong.dora import count_dora
 from mahjong.policy import choose_discard
 from mahjong.reference import HAND_SIZE, SEAT_COUNT
-from mahjong.ron import ron_candidates, ron_points
+from mahjong.ron import ron_check, ron_points
 from mahjong.scoring import Score, score_hand, tsumo_context
 from mahjong.tiles import KIND_COUNT
 from mahjong.wall import DEAD_WALL_SIZE, build_wall
@@ -30,7 +30,7 @@ from mahjong.wall import DEAD_WALL_SIZE, build_wall
 #   "補足": ["状態は対局の外へ公開しない。外へは参照経路と同じ形の値に変換して渡す"]
 # }
 class FastRound:
-    __slots__ = ("wall", "counts", "discards", "turn", "draw_pos", "last_draw", "riichi", "result")
+    __slots__ = ("wall", "counts", "discards", "turn", "draw_pos", "last_draw", "riichi", "result", "passed")
 
     # JSON-like comment
     # {
@@ -51,6 +51,8 @@ class FastRound:
         self.last_draw: int | None = None
         self.riichi = [False] * SEAT_COUNT
         self.result: tuple | None = None
+        # 見逃しの状態（フリテン）。同巡は自分の打牌で解除、立直中は局の終わりまで
+        self.passed = [False] * SEAT_COUNT
 
     # JSON-like comment
     # {
@@ -88,10 +90,14 @@ class FastRound:
         self.discards[turn].append(kind)
         if declare:
             self.riichi[turn] = True
+        if not self.riichi[turn]:
+            self.passed[turn] = False
         self.turn = (turn + 1) % SEAT_COUNT
         self.last_draw = None
         # 他家のロンを調べる（捨てた家の次から順に）
-        seats = ron_candidates(self.counts, self.discards, self.riichi, self.wall, turn, kind)
+        seats, blocked = ron_check(self.counts, self.discards, self.riichi, self.passed, self.wall, turn, kind)
+        for seat in blocked:
+            self.passed[seat] = True
         if len(seats) == SEAT_COUNT - 1:
             self.result = ("ryukyoku",)
             return "ryukyoku"

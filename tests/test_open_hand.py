@@ -72,3 +72,15 @@ def test_wrong_tile_count_is_rejected():
     concealed = counts_of(["2m", "3m", "4m"])
     with pytest.raises(ValueError):
         score_open_hand(concealed, [(MELD_PON, kind_of_name("2m"))], kind_of_name("2m"), Context())
+
+
+def test_open_honitsu_counts_two_han_with_a_pon_of_honor():
+    # 中のポンと、門前は 11m 234m 567m 999m。数牌は萬だけで字牌を含むので混一色（副露2翻）
+    from mahjong.tiles import kind_of_name as kind
+
+    # 11m 234m 567m 999m（11枚）
+    concealed = counts_of(["1m", "1m", "2m", "3m", "4m", "5m", "6m", "7m", "9m", "9m", "9m"])
+    melds = [(MELD_PON, kind("7z"))]
+    score = score_open_hand(concealed, melds, kind("9m"), Context())
+    assert score is not None
+    assert ("混一色", 2) in score.yaku

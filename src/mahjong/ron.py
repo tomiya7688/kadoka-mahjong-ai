@@ -21,7 +21,7 @@ SEAT_COUNT = 4
 #     "discards": "その家の捨て牌の種類の列"
 #   },
 #   "戻り値": { "furiten": "フリテンなら真" },
-#   "補足": ["同じ巡のフリテンと、立直中のフリテンは未実装（後の段階で追加する）"]
+#   "補足": ["同じ巡と立直中のフリテンは、見逃しの状態（ron_check の passed）で扱う"]
 # }
 def is_furiten(counts13, discards) -> bool:
     waits = tenpai_waits(counts13)
@@ -30,25 +30,31 @@ def is_furiten(counts13, discards) -> bool:
 
 # JSON-like comment
 # {
-#   "責務": { "ron_candidates": "捨て牌に対してロンできる他家の座席を、捨てた家の次から順に列挙する" },
+#   "責務": { "ron_check": "捨て牌に対して、ロンできる家と、フリテンで見逃した家を列挙する" },
 #   "処理": [
 #     "捨てた家の次の家から3家を順に調べる",
-#     "捨て牌を加えたら和了形になるかを見る",
-#     "フリテンなら除く",
-#     "役がなければ和了にならないので除く"
+#     "捨て牌を加えたら和了形で、役がなければ和了にならないので対象外とする",
+#     "フリテン（自分の捨て牌、同巡の見逃し、立直中の見逃し）なら、ロンせず見逃しとして記録する",
+#     "それ以外はロンできる家とする"
 #   ],
 #   "引数": {
 #     "hands": "家ごとの手牌の枚数（長さ34の列を4つ。捨て牌は含まない）",
 #     "discards": "家ごとの捨て牌の種類の列",
 #     "riichi": "家ごとの立直の状態",
+#     "passed": "家ごとの見逃しの状態（真ならフリテン）",
 #     "wall": "牌山（136枚）",
 #     "discarder": "捨てた家の座席",
 #     "kind": "捨てた牌の種類"
 #   },
-#   "戻り値": { "seats": "ロンできる座席の列（捨てた家の次から順）" }
+#   "戻り値": {
+#     "seats": "ロンできる座席の列（捨てた家の次から順）",
+#     "blocked": "フリテンで見逃した座席の列（和了できる形だったが、ロンできなかった家）"
+#   },
+#   "補足": ["見逃しの記録は、呼び出し元が状態に反映する（同巡は自分の打牌で解除、立直中は局の終わりまで）"]
 # }
-def ron_candidates(hands, discards, riichi, wall, discarder: int, kind: int) -> list[int]:
-    seats = []
+def ron_check(hands, discards, riichi, passed, wall, discarder: int, kind: int):
+    seats: list[int] = []
+    blocked: list[int] = []
     for step in range(1, SEAT_COUNT):
         seat = (discarder + step) % SEAT_COUNT
         hand = hands[seat]
@@ -57,12 +63,32 @@ def ron_candidates(hands, discards, riichi, wall, discarder: int, kind: int) -> 
         counts[kind] += 1
         if not is_agari(counts):
             continue
-        if is_furiten(hand, discards[seat]):
-            continue
         if ron_points(hand, seat, kind, wall, riichi[seat]) is None:
             continue
+        if passed[seat] or is_furiten(hand, discards[seat]):
+            blocked.append(seat)
+            continue
         seats.append(seat)
-    return seats
+    return seats, blocked
+
+
+# JSON-like comment
+# {
+#   "責務": { "ron_candidates": "捨て牌に対してロンできる他家の座席を、捨てた家の次から順に列挙する" },
+#   "引数": {
+#     "hands": "家ごとの手牌の枚数（長さ34の列を4つ。捨て牌は含まない）",
+#     "discards": "家ごとの捨て牌の種類の列",
+#     "riichi": "家ごとの立直の状態",
+#     "wall": "牌山（136枚）",
+#     "discarder": "捨てた家の座席",
+#     "kind": "捨てた牌の種類"
+#   },
+#   "戻り値": { "seats": "ロンできる座席の列（捨てた家の次から順）" },
+#   "補足": ["見逃しの状態を持たない簡易な形。対局の進行では ron_check を使う"]
+# }
+def ron_candidates(hands, discards, riichi, wall, discarder: int, kind: int) -> list[int]:
+    passed = [False] * SEAT_COUNT
+    return ron_check(hands, discards, riichi, passed, wall, discarder, kind)[0]
 
 
 # JSON-like comment

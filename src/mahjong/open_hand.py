@@ -11,12 +11,14 @@ from mahjong.scoring import (
     Context,
     Score,
     _base_points,
+    _colour_yaku,
     _has_ittsu,
     _has_sanshoku,
     _is_tanyao,
     _pair_fu,
     _payments,
     _round_up_10,
+    _standard_kinds,
     _waits,
     _yakuhai,
 )
@@ -191,6 +193,10 @@ def _open_yaku_and_fu(pair, triplets, seqs, ponned, chied, wait, open_kind, ctx)
         yaku.append(("一気通貫", 1))
     if not all_seqs:
         yaku.append(("対々和", 2))
+    kinds = _standard_kinds(pair, all_triplets, [])
+    for start in all_seqs:
+        kinds.update((start, start + 1, start + 2))
+    yaku.extend(_colour_yaku(kinds, open_hand=True))
     concealed_triplets = [kind for kind in triplets if kind != open_kind]
     if len(concealed_triplets) >= 3:
         yaku.append(("三暗刻", 2))
