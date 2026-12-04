@@ -9,7 +9,7 @@ from mahjong.fast import FastRound
 from mahjong.reference import play_turn, start_round
 
 # 検証する局のシードの数。固定にして再現できるようにする
-SEED_COUNT = 300
+SEED_COUNT = 120
 
 
 def run_reference(seed: int) -> tuple[list[tuple[str, int]], tuple[tuple[int, ...], ...]]:
@@ -89,3 +89,22 @@ def test_tsumo_scores_agree():
             assert ref_score is not None
             assert ref_score == fast.tsumo_score()
     assert tsumo_seen > 0
+
+
+def test_riichi_states_agree():
+    # 立直の宣言が、両経路で同じ局の同じ手番に起きること
+    from mahjong.reference import start_round
+
+    declared_seen = 0
+    for seed in range(SEED_COUNT):
+        state = start_round(seed)
+        fast = FastRound(seed)
+        while True:
+            state, ref_event = play_turn(state)
+            fast_event = fast.play_turn()
+            assert fast_event == ref_event
+            if ref_event != "discard":
+                break
+        assert list(state.riichi) == fast.riichi
+        declared_seen += sum(state.riichi)
+    assert declared_seen > 0

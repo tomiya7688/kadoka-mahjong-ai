@@ -13,6 +13,9 @@ COPIES_PER_KIND = 4
 # 牌山の総数（34種 × 4枚）
 WALL_SIZE = KIND_COUNT * COPIES_PER_KIND
 
+# 王牌の枚数（山の最後の14枚。山からは引かず、ドラ表示牌などに使う）
+DEAD_WALL_SIZE = 14
+
 
 # JSON-like comment
 # {

@@ -460,5 +460,5 @@ def _round_up_100(value: int) -> int:
 #   "戻り値": { "ctx": "ツモ和了の状況" },
 #   "補足": ["立直・ドラは含めない。対局エンジンが状態を持つようになったら、その値を使う"]
 # }
-def tsumo_context(seat: int) -> Context:
-    return Context(tsumo=True, dealer=seat == 0, round_wind=0, seat_wind=seat)
+def tsumo_context(seat: int, riichi: bool = False, dora: int = 0) -> Context:
+    return Context(riichi=riichi, tsumo=True, dealer=seat == 0, round_wind=0, seat_wind=seat, dora=dora)

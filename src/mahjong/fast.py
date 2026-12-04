@@ -4,10 +4,12 @@
 """
 
 from mahjong.agari import is_agari
-from mahjong.reference import DEAD_WALL_SIZE, HAND_SIZE, SEAT_COUNT
+from mahjong.dora import count_dora
+from mahjong.policy import choose_discard
+from mahjong.reference import HAND_SIZE, SEAT_COUNT
 from mahjong.scoring import Score, score_hand, tsumo_context
 from mahjong.tiles import KIND_COUNT
-from mahjong.wall import build_wall
+from mahjong.wall import DEAD_WALL_SIZE, build_wall
 
 
 # JSON-like comment
@@ -18,13 +20,15 @@ from mahjong.wall import build_wall
 #     "counts": "家ごとの牌の種類別の枚数（長さ34のリストを4つ）",
 #     "discards": "家ごとの捨て牌（捨てた順）",
 #     "turn": "現在の手番の家（0〜3）",
-#     "draw_pos": "次に引く牌の位置"
+#     "draw_pos": "次に引く牌の位置",
+#     "last_draw": "直前のツモ牌の種類。打牌の後と配牌直後は None",
+#     "riichi": "家ごとの立直の状態"
 #   },
 #   "処理": ["行動ごとに新しいオブジェクトを作らず、既存の配列を書き換える"],
 #   "補足": ["状態は対局の外へ公開しない。外へは参照経路と同じ形の値に変換して渡す"]
 # }
 class FastRound:
-    __slots__ = ("wall", "counts", "discards", "turn", "draw_pos", "last_draw")
+    __slots__ = ("wall", "counts", "discards", "turn", "draw_pos", "last_draw", "riichi")
 
     # JSON-like comment
     # {
@@ -43,11 +47,12 @@ class FastRound:
         self.turn = 0
         self.draw_pos = HAND_SIZE * SEAT_COUNT
         self.last_draw: int | None = None
+        self.riichi = [False] * SEAT_COUNT
 
     # JSON-like comment
     # {
-    #   "責務": { "play_turn": "現在の手番の家が、ツモして和了するか、ツモ切りする" },
-    #   "処理": ["山が尽きていれば流局とする", "引いた牌を枚数配列に加える", "和了形なら tsumo を返す", "そうでなければ手牌で最も小さい種類を捨てる"],
+    #   "責務": { "play_turn": "現在の手番の家が、ツモして和了するか、打牌する" },
+    #   "処理": ["山が尽きていれば流局とする", "引いた牌を枚数配列に加える", "和了形で役があれば tsumo を返す", "そうでなければ打牌の方針に従って捨てる（立直もありうる）"],
     #   "戻り値": { "event": "tsumo（和了）、ryukyoku（流局）、discard（打牌）のいずれか" }
     # }
     def play_turn(self) -> str:
@@ -62,12 +67,14 @@ class FastRound:
         hand[tile] += 1
         self.last_draw = tile
         # 和了形で役があれば和了として終える（参照経路と同じ規則）
-        if is_agari(hand) and score_hand(hand, tile, tsumo_context(self.turn)) is not None:
+        if is_agari(hand) and score_hand(hand, tile, self._context(hand)) is not None:
             return "tsumo"
-        # 手牌で最も小さい種類を捨てる（参照経路と同じ規則）
-        discard_kind = next(kind for kind, count in enumerate(hand) if count)
-        hand[discard_kind] -= 1
-        self.discards[self.turn].append(discard_kind)
+        # 打牌の方針に従って捨てる（参照経路と同じ規則）
+        kind, declare = choose_discard(hand, tile, self.riichi[self.turn])
+        hand[kind] -= 1
+        self.discards[self.turn].append(kind)
+        if declare:
+            self.riichi[self.turn] = True
         self.turn = (self.turn + 1) % SEAT_COUNT
         self.last_draw = None
         return "discard"
@@ -75,13 +82,24 @@ class FastRound:
     # JSON-like comment
     # {
     #   "責務": { "tsumo_score": "直前のツモで和了した場合の点数を求める" },
-    #   "引数": {},
     #   "戻り値": { "score": "点数の結果。和了でなければ None" }
     # }
     def tsumo_score(self) -> Score | None:
         if self.last_draw is None:
             return None
-        return score_hand(self.counts[self.turn], self.last_draw, tsumo_context(self.turn))
+        hand = self.counts[self.turn]
+        return score_hand(hand, self.last_draw, self._context(hand))
+
+    # JSON-like comment
+    # {
+    #   "責務": { "_context": "手番の家の、ツモ和了の状況（立直、ドラ、親、風）を作る" },
+    #   "引数": { "hand": "手番の家の手牌の枚数（長さ34）" },
+    #   "戻り値": { "ctx": "ツモ和了の状況" }
+    # }
+    def _context(self, hand: list[int]):
+        riichi = self.riichi[self.turn]
+        dora = count_dora(hand, self.wall, riichi)
+        return tsumo_context(self.turn, riichi=riichi, dora=dora)
 
     # JSON-like comment
     # {
