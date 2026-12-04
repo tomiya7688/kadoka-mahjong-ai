@@ -19,7 +19,10 @@ from pathlib import Path
 # 牌の絵の文字（jarajara の FACE_CODES の並び）を、牌の種類（0〜33）へ対応させる。
 # 萬 a〜i、筒 j〜r、索 s〜A、風 B〜E（東南西北）、三元牌 F〜H（中・發・白）。
 # 三元牌の対応は、描画した絵で確かめた（F=中、G=發、H=白）。
-FACE_TO_KIND = {c: i for i, c in enumerate("abcdefghijklmnopqrstuvwxyzABCDEFGH")}
+# 三元牌は、文字の並びの順（F、G、H）と牌の種類（31=白、32=發、33=中）が一致しない。
+# 描いた絵で確かめた対応: F は中（赤い字）、G は發（緑の字）、H は白（無地）。
+FACE_TO_KIND = {c: i for i, c in enumerate("abcdefghijklmnopqrstuvwxyzABCDE")}
+FACE_TO_KIND.update({"F": 33, "G": 32, "H": 31})
 # 赤い5の絵の文字（red オブジェクト）と、その牌の種類
 RED_FACES = {"e": 4, "n": 13, "w": 22}
 DESIGNS = ["riichi", "riichi-black"]

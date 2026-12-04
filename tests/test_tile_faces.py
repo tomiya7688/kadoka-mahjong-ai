@@ -39,3 +39,12 @@ def test_kind_of_reads_both_plain_and_red_keys():
 
     assert recognition_real.kind_of(33) == 33
     assert recognition_real.kind_of("red-22") == 22
+
+
+def test_face_codes_map_to_the_right_tile_kinds():
+    # 三元牌の対応の回帰テスト: F は中（33）、G は發（32）、H は白（31）
+    import extract_tile_faces
+
+    mapping = extract_tile_faces.FACE_TO_KIND
+    assert mapping["F"] == 33 and mapping["G"] == 32 and mapping["H"] == 31
+    assert sorted(mapping.values()) == list(range(34))
