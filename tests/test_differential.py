@@ -67,3 +67,25 @@ def test_both_endings_are_covered():
     # 検証が意味を持つように、和了と流局の両方が検証の局の中に含まれること
     endings = {run_fast(seed)[0][-1][0] for seed in range(SEED_COUNT)}
     assert endings == {"tsumo", "ryukyoku"}
+
+
+def test_tsumo_scores_agree():
+    # ツモ和了の点数が、両経路で同じになること。和了は役がある形だけ
+    from mahjong.reference import start_round, tsumo_score
+
+    tsumo_seen = 0
+    for seed in range(SEED_COUNT):
+        state = start_round(seed)
+        fast = FastRound(seed)
+        while True:
+            state, ref_event = play_turn(state)
+            fast_event = fast.play_turn()
+            assert fast_event == ref_event
+            if ref_event != "discard":
+                break
+        if ref_event == "tsumo":
+            tsumo_seen += 1
+            ref_score = tsumo_score(state)
+            assert ref_score is not None
+            assert ref_score == fast.tsumo_score()
+    assert tsumo_seen > 0

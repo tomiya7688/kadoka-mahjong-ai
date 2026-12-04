@@ -5,6 +5,7 @@
 
 from mahjong.agari import is_agari
 from mahjong.reference import DEAD_WALL_SIZE, HAND_SIZE, SEAT_COUNT
+from mahjong.scoring import Score, score_hand, tsumo_context
 from mahjong.tiles import KIND_COUNT
 from mahjong.wall import build_wall
 
@@ -23,7 +24,7 @@ from mahjong.wall import build_wall
 #   "補足": ["状態は対局の外へ公開しない。外へは参照経路と同じ形の値に変換して渡す"]
 # }
 class FastRound:
-    __slots__ = ("wall", "counts", "discards", "turn", "draw_pos")
+    __slots__ = ("wall", "counts", "discards", "turn", "draw_pos", "last_draw")
 
     # JSON-like comment
     # {
@@ -41,6 +42,7 @@ class FastRound:
         self.discards = [[] for _ in range(SEAT_COUNT)]
         self.turn = 0
         self.draw_pos = HAND_SIZE * SEAT_COUNT
+        self.last_draw: int | None = None
 
     # JSON-like comment
     # {
@@ -58,15 +60,28 @@ class FastRound:
         self.draw_pos += 1
         hand = self.counts[self.turn]
         hand[tile] += 1
-        # 和了形なら和了として終える
-        if is_agari(hand):
+        self.last_draw = tile
+        # 和了形で役があれば和了として終える（参照経路と同じ規則）
+        if is_agari(hand) and score_hand(hand, tile, tsumo_context(self.turn)) is not None:
             return "tsumo"
         # 手牌で最も小さい種類を捨てる（参照経路と同じ規則）
         discard_kind = next(kind for kind, count in enumerate(hand) if count)
         hand[discard_kind] -= 1
         self.discards[self.turn].append(discard_kind)
         self.turn = (self.turn + 1) % SEAT_COUNT
+        self.last_draw = None
         return "discard"
+
+    # JSON-like comment
+    # {
+    #   "責務": { "tsumo_score": "直前のツモで和了した場合の点数を求める" },
+    #   "引数": {},
+    #   "戻り値": { "score": "点数の結果。和了でなければ None" }
+    # }
+    def tsumo_score(self) -> Score | None:
+        if self.last_draw is None:
+            return None
+        return score_hand(self.counts[self.turn], self.last_draw, tsumo_context(self.turn))
 
     # JSON-like comment
     # {

@@ -450,3 +450,15 @@ def _payments(base: int, ctx: Context) -> tuple[tuple[tuple[str, int], ...], int
 # }
 def _round_up_100(value: int) -> int:
     return (value + 99) // 100 * 100
+
+
+# JSON-like comment
+# {
+#   "責務": { "tsumo_context": "ツモ和了の状況（ツモ、親か、自風）を作る" },
+#   "処理": ["ツモ和了として設定する", "座席0番を親とする", "座席の番号を自風とする", "場風は東とする"],
+#   "引数": { "seat": "和了した家の座席（0〜3）" },
+#   "戻り値": { "ctx": "ツモ和了の状況" },
+#   "補足": ["立直・ドラは含めない。対局エンジンが状態を持つようになったら、その値を使う"]
+# }
+def tsumo_context(seat: int) -> Context:
+    return Context(tsumo=True, dealer=seat == 0, round_wind=0, seat_wind=seat)

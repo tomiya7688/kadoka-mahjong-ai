@@ -6,6 +6,7 @@
 from dataclasses import dataclass
 
 from mahjong.agari import is_agari
+from mahjong.scoring import Score, score_hand, tsumo_context
 from mahjong.tiles import KIND_COUNT
 from mahjong.wall import build_wall
 
@@ -34,7 +35,8 @@ class IllegalAction(Exception):
 #     "hands": "家ごとの手牌（牌の種類の昇順タプル）",
 #     "discards": "家ごとの捨て牌（捨てた順）",
 #     "turn": "現在の手番の家（0〜3）",
-#     "draw_pos": "次に引く牌の位置"
+#     "draw_pos": "次に引く牌の位置",
+#     "last_draw": "直前のツモ牌の種類。打牌の後と配牌直後は None"
 #   },
 #   "補足": ["状態は不変のため、行動の適用は新しい値を返す"]
 # }
@@ -45,6 +47,7 @@ class RoundState:
     discards: tuple[tuple[int, ...], ...]
     turn: int
     draw_pos: int
+    last_draw: int | None = None
 
 
 # JSON-like comment
@@ -95,6 +98,7 @@ def draw(state: RoundState) -> tuple[RoundState, int | None]:
         discards=state.discards,
         turn=state.turn,
         draw_pos=state.draw_pos + 1,
+        last_draw=tile,
     )
     return new_state, tile
 
@@ -124,29 +128,44 @@ def discard(state: RoundState, kind: int) -> RoundState:
         discards=tuple(discards),
         turn=(state.turn + 1) % SEAT_COUNT,
         draw_pos=state.draw_pos,
+        last_draw=None,
     )
 
 
 # JSON-like comment
 # {
 #   "責務": { "play_turn": "現在の手番の家が、ツモして和了するか、ツモ切りする" },
-#   "処理": ["ツモする", "山が尽きていれば流局とする", "手牌が和了形なら和了とする", "そうでなければ手牌で最も小さい種類を捨てる"],
+#   "処理": ["ツモする", "山が尽きていれば流局とする", "和了形で役があれば和了とする", "そうでなければ手牌で最も小さい種類を捨てる"],
 #   "引数": { "state": "現在の局の状態" },
 #   "戻り値": { "state": "手番の処理後の状態", "event": "tsumo（和了）、ryukyoku（流局）、discard（打牌）のいずれか" },
-#   "補足": ["打牌の方針は検証用の単純な規則（最小の種類を捨てる）。AIの打牌判断は後の段階で入れる"]
+#   "補足": ["役がない和了形は和了にならない（門前の役が1つもないため）", "打牌の方針は検証用の単純な規則（最小の種類を捨てる）。AIの打牌判断は後の段階で入れる"]
 # }
 def play_turn(state: RoundState) -> tuple[RoundState, str]:
     # ツモできなければ山が尽きており、流局とする
     drawn_state, tile = draw(state)
     if tile is None:
         return state, "ryukyoku"
-    # 手牌（14枚）が和了形なら和了とする
+    # 手牌（14枚）が和了形で、役があれば和了とする（点数の計算は役の判定を兼ねる）
     counts = _counts(drawn_state.hands[drawn_state.turn])
-    if is_agari(counts):
+    if is_agari(counts) and score_hand(counts, tile, tsumo_context(drawn_state.turn)) is not None:
         return drawn_state, "tsumo"
     # 和了できなければ、手牌で最も小さい種類を捨てる（検証用の単純な方針）
     smallest = drawn_state.hands[drawn_state.turn][0]
     return discard(drawn_state, smallest), "discard"
+
+
+# JSON-like comment
+# {
+#   "責務": { "tsumo_score": "直前のツモで和了した場合の点数を求める" },
+#   "処理": ["直前のツモ牌がなければ None を返す", "手番の家の手牌と、ツモ牌から点数を計算する"],
+#   "引数": { "state": "ツモ和了の直後の局の状態" },
+#   "戻り値": { "score": "点数の結果。和了でなければ None" }
+# }
+def tsumo_score(state: RoundState) -> Score | None:
+    if state.last_draw is None:
+        return None
+    counts = _counts(state.hands[state.turn])
+    return score_hand(counts, state.last_draw, tsumo_context(state.turn))
 
 
 # JSON-like comment
