@@ -212,3 +212,33 @@ def _open_yaku_and_fu(pair, triplets, seqs, ponned, chied, wait, open_kind, ctx)
         fu += 2
     fu = max(_round_up_10(fu), 30)
     return yaku, fu
+
+
+# JSON-like comment
+# {
+#   "責務": { "is_open_agari": "副露を含む手が、面子と雀頭の形で和了形になるかを判定する" },
+#   "処理": ["副露を除いた枚数が 14-3×副露数 枚か確かめる", "門前部分が、残りの面子数と雀頭1組に分解できるか調べる"],
+#   "引数": { "concealed": "副露を除いた手牌の枚数（長さ34、和了牌を含む）", "melds": "副露の列" },
+#   "戻り値": { "agari": "和了形なら真" }
+# }
+def is_open_agari(concealed, melds) -> bool:
+    if sum(concealed) != HAND_TILE_COUNT - 3 * len(melds):
+        return False
+    return bool(_open_decompositions(tuple(concealed), 4 - len(melds)))
+
+
+# JSON-like comment
+# {
+#   "責務": { "open_waits": "副露を含む手（13枚相当）の待ち牌の種類を列挙する" },
+#   "処理": ["各種類を1枚加えて、副露を含む和了形になるか調べる"],
+#   "引数": { "concealed": "副露を除いた手牌の枚数（長さ34）", "melds": "副露の列" },
+#   "戻り値": { "waits": "待ち牌の種類の列" }
+# }
+def open_waits(concealed, melds) -> list[int]:
+    waits = []
+    for kind in range(KIND_COUNT):
+        counts = list(concealed)
+        counts[kind] += 1
+        if is_open_agari(counts, melds):
+            waits.append(kind)
+    return waits

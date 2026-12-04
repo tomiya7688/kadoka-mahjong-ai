@@ -5,7 +5,7 @@
 
 from dataclasses import dataclass
 
-from mahjong.policy import tenpai_waits
+from mahjong.hand import waits
 
 # 立直棒の点数（立直の宣言のたびに1000点を供託する）
 RIICHI_DEPOSIT = 1000
@@ -47,14 +47,15 @@ class Settlement:
 #     "riichi": "家ごとの立直の状態",
 #     "scores": "和了した家ごとの点数（Score の辞書）",
 #     "points": "精算前の家ごとの持ち点",
-#     "pot": "精算前の供託"
+#     "pot": "精算前の供託",
+#     "melds": "家ごとの副露の列（流局の聴牌判定に使う。省略時は副露なし）"
 #   },
 #   "戻り値": { "settlement": "精算の結果" },
 #   "エラー": { "ValueError": "局の結果がない、または和了の点数が足りない" },
 #   "副作用": { "なし": "引数を変えず、新しい値を返す" },
 #   "補足": ["持ち点の合計と供託の合計は、精算の前後で変わらない"]
 # }
-def settle(result, hand_counts, riichi, scores, points, pot) -> Settlement:
+def settle(result, hand_counts, riichi, scores, points, pot, melds=None) -> Settlement:
     if result is None:
         raise ValueError("局の結果がありません")
     pts = list(points)
@@ -86,7 +87,8 @@ def settle(result, hand_counts, riichi, scores, points, pot) -> Settlement:
         return Settlement(points=tuple(pts), pot=0, winners=tuple(winners))
 
     # 流局: 聴牌者は3000点を分け合い、不聴者が同じ額を支払う
-    tenpai = [seat for seat in range(SEAT_COUNT) if tenpai_waits(hand_counts[seat])]
+    all_melds = melds if melds is not None else [()] * SEAT_COUNT
+    tenpai = [seat for seat in range(SEAT_COUNT) if waits(hand_counts[seat], all_melds[seat])]
     n = len(tenpai)
     if 0 < n < SEAT_COUNT:
         receive = NOTEN_TOTAL // n

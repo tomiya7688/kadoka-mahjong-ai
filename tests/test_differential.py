@@ -23,11 +23,11 @@ def run_reference(seed: int) -> tuple[list[tuple[str, int]], tuple[tuple[int, ..
     events: list[tuple[str, int]] = []
     while True:
         # 打牌のとき、直前の捨て牌を記録する
-        before = len(state.discards[state.turn])
-        turn = state.turn
         state, event = play_turn(state)
-        if event == "discard":
-            events.append((event, state.discards[turn][before]))
+        if event in ("discard", "call"):
+            # 副露の後は、最後に捨てた家の捨て牌を記録する
+            last = (state.turn - 1) % 4
+            events.append((event, state.discards[last][-1]))
         else:
             events.append((event, -1))
             break
@@ -44,10 +44,10 @@ def run_fast(seed: int) -> tuple[list[tuple[str, int]], tuple[tuple[int, ...], .
     round_ = FastRound(seed)
     events: list[tuple[str, int]] = []
     while True:
-        turn = round_.turn
         event = round_.play_turn()
-        if event == "discard":
-            events.append((event, round_.discards[turn][-1]))
+        if event in ("discard", "call"):
+            last = (round_.turn - 1) % 4
+            events.append((event, round_.discards[last][-1]))
         else:
             events.append((event, -1))
             break
@@ -81,7 +81,7 @@ def test_tsumo_scores_agree():
             state, ref_event = play_turn(state)
             fast_event = fast.play_turn()
             assert fast_event == ref_event
-            if ref_event != "discard":
+            if ref_event not in ("discard", "call"):
                 break
         if ref_event == "tsumo":
             tsumo_seen += 1
@@ -103,7 +103,7 @@ def test_riichi_states_agree():
             state, ref_event = play_turn(state)
             fast_event = fast.play_turn()
             assert fast_event == ref_event
-            if ref_event != "discard":
+            if ref_event not in ("discard", "call"):
                 break
         assert list(state.riichi) == fast.riichi
         declared_seen += sum(state.riichi)
@@ -122,7 +122,7 @@ def test_ron_results_agree():
             state, ref_event = play_turn(state)
             fast_event = fast.play_turn()
             assert fast_event == ref_event
-            if ref_event != "discard":
+            if ref_event not in ("discard", "call"):
                 break
         assert state.result == fast.result
         if ref_event == "ron":
@@ -148,7 +148,7 @@ def test_settlement_agrees_and_conserves_points():
             state, ref_event = play_turn(state)
             fast_event = fast.play_turn()
             assert fast_event == ref_event
-            if ref_event != "discard":
+            if ref_event not in ("discard", "call"):
                 break
         points = (25000,) * 4
         riichi = tuple(state.riichi)
@@ -192,3 +192,22 @@ def _to_counts(hand):
     for kind in hand:
         counts[kind] += 1
     return counts
+
+
+def test_meld_states_agree_and_calls_happen():
+    # 副露（ポン・チー）の状態が両経路で同じになり、副露が実際に起きること
+    from mahjong.reference import start_round
+
+    calls_seen = 0
+    for seed in range(SEED_COUNT):
+        state = start_round(seed)
+        fast = FastRound(seed)
+        while True:
+            state, ref_event = play_turn(state)
+            fast_event = fast.play_turn()
+            assert fast_event == ref_event
+            if ref_event not in ("discard", "call"):
+                break
+        assert tuple(tuple(m) for m in fast.melds) == tuple(state.melds)
+        calls_seen += sum(len(m) for m in state.melds)
+    assert calls_seen > 0
