@@ -462,3 +462,19 @@ def _round_up_100(value: int) -> int:
 # }
 def tsumo_context(seat: int, riichi: bool = False, dora: int = 0) -> Context:
     return Context(riichi=riichi, tsumo=True, dealer=seat == 0, round_wind=0, seat_wind=seat, dora=dora)
+
+
+# JSON-like comment
+# {
+#   "責務": { "ron_context": "ロン和了の状況（立直、ドラ、親、風）を作る" },
+#   "処理": ["ロン和了として設定する", "座席0番を親とする", "座席の番号を自風とする", "場風は東とする"],
+#   "引数": {
+#     "seat": "和了した家の座席（0〜3）",
+#     "riichi": "和了した家が立直をしていれば真",
+#     "dora": "ドラの枚数"
+#   },
+#   "戻り値": { "ctx": "ロン和了の状況" },
+#   "補足": ["門前のロンは符に10を加える（scoring の計算で扱う）"]
+# }
+def ron_context(seat: int, riichi: bool = False, dora: int = 0) -> Context:
+    return Context(riichi=riichi, tsumo=False, dealer=seat == 0, round_wind=0, seat_wind=seat, dora=dora)

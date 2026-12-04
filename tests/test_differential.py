@@ -66,7 +66,7 @@ def test_both_paths_agree(seed: int):
 def test_both_endings_are_covered():
     # 検証が意味を持つように、和了と流局の両方が検証の局の中に含まれること
     endings = {run_fast(seed)[0][-1][0] for seed in range(SEED_COUNT)}
-    assert endings == {"tsumo", "ryukyoku"}
+    assert {"tsumo", "ryukyoku"} <= endings
 
 
 def test_tsumo_scores_agree():
@@ -108,3 +108,27 @@ def test_riichi_states_agree():
         assert list(state.riichi) == fast.riichi
         declared_seen += sum(state.riichi)
     assert declared_seen > 0
+
+
+def test_ron_results_agree():
+    # ロンの結果（和了した家と捨てた家）と、ロンの点数が、両経路で同じになること
+    from mahjong.reference import ron_score, start_round
+
+    ron_seen = 0
+    for seed in range(SEED_COUNT):
+        state = start_round(seed)
+        fast = FastRound(seed)
+        while True:
+            state, ref_event = play_turn(state)
+            fast_event = fast.play_turn()
+            assert fast_event == ref_event
+            if ref_event != "discard":
+                break
+        assert state.result == fast.result
+        if ref_event == "ron":
+            ron_seen += 1
+            for seat in state.result[1]:
+                ref_score = ron_score(state, seat)
+                assert ref_score is not None
+                assert ref_score == fast.ron_score(seat)
+    print("ron rounds:", ron_seen)

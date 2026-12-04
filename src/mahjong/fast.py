@@ -7,6 +7,7 @@ from mahjong.agari import is_agari
 from mahjong.dora import count_dora
 from mahjong.policy import choose_discard
 from mahjong.reference import HAND_SIZE, SEAT_COUNT
+from mahjong.ron import ron_candidates, ron_points
 from mahjong.scoring import Score, score_hand, tsumo_context
 from mahjong.tiles import KIND_COUNT
 from mahjong.wall import DEAD_WALL_SIZE, build_wall
@@ -22,13 +23,14 @@ from mahjong.wall import DEAD_WALL_SIZE, build_wall
 #     "turn": "現在の手番の家（0〜3）",
 #     "draw_pos": "次に引く牌の位置",
 #     "last_draw": "直前のツモ牌の種類。打牌の後と配牌直後は None",
-#     "riichi": "家ごとの立直の状態"
+#     "riichi": "家ごとの立直の状態",
+#     "result": "局の結果。参照経路の RoundState.result と同じ形"
 #   },
 #   "処理": ["行動ごとに新しいオブジェクトを作らず、既存の配列を書き換える"],
 #   "補足": ["状態は対局の外へ公開しない。外へは参照経路と同じ形の値に変換して渡す"]
 # }
 class FastRound:
-    __slots__ = ("wall", "counts", "discards", "turn", "draw_pos", "last_draw", "riichi")
+    __slots__ = ("wall", "counts", "discards", "turn", "draw_pos", "last_draw", "riichi", "result")
 
     # JSON-like comment
     # {
@@ -48,35 +50,54 @@ class FastRound:
         self.draw_pos = HAND_SIZE * SEAT_COUNT
         self.last_draw: int | None = None
         self.riichi = [False] * SEAT_COUNT
+        self.result: tuple | None = None
 
     # JSON-like comment
     # {
-    #   "責務": { "play_turn": "現在の手番の家が、ツモして和了するか、打牌する" },
-    #   "処理": ["山が尽きていれば流局とする", "引いた牌を枚数配列に加える", "和了形で役があれば tsumo を返す", "そうでなければ打牌の方針に従って捨てる（立直もありうる）"],
-    #   "戻り値": { "event": "tsumo（和了）、ryukyoku（流局）、discard（打牌）のいずれか" }
+    #   "責務": { "play_turn": "現在の手番の家が、ツモして和了するか、打牌する。打牌には他家のロンの判定を含む" },
+    #   "処理": [
+    #     "山が尽きていれば流局とする",
+    #     "引いた牌を枚数配列に加える",
+    #     "和了形で役があれば tsumo とする",
+    #     "そうでなければ打牌の方針に従って捨てる",
+    #     "他家のロンを調べ、3家なら流局、1家か2家ならロンとする",
+    #     "誰もロンしなければ discard とする"
+    #   ],
+    #   "戻り値": { "event": "tsumo、ron、ryukyoku、discard のいずれか" }
     # }
     def play_turn(self) -> str:
         # 王牌を除いた山が尽きていれば流局
         live_end = len(self.wall) - DEAD_WALL_SIZE
         if self.draw_pos >= live_end:
+            self.result = ("ryukyoku",)
             return "ryukyoku"
         # 引いた牌を、現在の手番の枚数配列に加える
         tile = self.wall[self.draw_pos]
         self.draw_pos += 1
-        hand = self.counts[self.turn]
+        turn = self.turn
+        hand = self.counts[turn]
         hand[tile] += 1
         self.last_draw = tile
         # 和了形で役があれば和了として終える（参照経路と同じ規則）
         if is_agari(hand) and score_hand(hand, tile, self._context(hand)) is not None:
+            self.result = ("tsumo", turn)
             return "tsumo"
         # 打牌の方針に従って捨てる（参照経路と同じ規則）
-        kind, declare = choose_discard(hand, tile, self.riichi[self.turn])
+        kind, declare = choose_discard(hand, tile, self.riichi[turn])
         hand[kind] -= 1
-        self.discards[self.turn].append(kind)
+        self.discards[turn].append(kind)
         if declare:
-            self.riichi[self.turn] = True
-        self.turn = (self.turn + 1) % SEAT_COUNT
+            self.riichi[turn] = True
+        self.turn = (turn + 1) % SEAT_COUNT
         self.last_draw = None
+        # 他家のロンを調べる（捨てた家の次から順に）
+        seats = ron_candidates(self.counts, self.discards, self.riichi, self.wall, turn, kind)
+        if len(seats) == SEAT_COUNT - 1:
+            self.result = ("ryukyoku",)
+            return "ryukyoku"
+        if seats:
+            self.result = ("ron", tuple(seats), turn)
+            return "ron"
         return "discard"
 
     # JSON-like comment
@@ -89,6 +110,19 @@ class FastRound:
             return None
         hand = self.counts[self.turn]
         return score_hand(hand, self.last_draw, self._context(hand))
+
+    # JSON-like comment
+    # {
+    #   "責務": { "ron_score": "ロン和了した家の点数を求める" },
+    #   "引数": { "seat": "和了した家の座席" },
+    #   "戻り値": { "score": "点数の結果。ロンの和了でなければ None" }
+    # }
+    def ron_score(self, seat: int) -> Score | None:
+        if self.result is None or self.result[0] != "ron" or seat not in self.result[1]:
+            return None
+        discarder = self.result[2]
+        kind = self.discards[discarder][-1]
+        return ron_points(self.counts[seat], seat, kind, self.wall, self.riichi[seat])
 
     # JSON-like comment
     # {

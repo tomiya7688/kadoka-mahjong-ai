@@ -3,11 +3,12 @@
 行動を適用するたびに新しい RoundState を返す。状態を書き換えない。
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from mahjong.agari import is_agari
 from mahjong.dora import count_dora
 from mahjong.policy import choose_discard
+from mahjong.ron import ron_candidates, ron_points
 from mahjong.scoring import Score, score_hand, tsumo_context
 from mahjong.tiles import KIND_COUNT
 from mahjong.wall import DEAD_WALL_SIZE, build_wall
@@ -37,7 +38,8 @@ class IllegalAction(Exception):
 #     "turn": "現在の手番の家（0〜3）",
 #     "draw_pos": "次に引く牌の位置",
 #     "last_draw": "直前のツモ牌の種類。打牌の後と配牌直後は None",
-#     "riichi": "家ごとの立直の状態"
+#     "riichi": "家ごとの立直の状態",
+#     "result": "局の結果。進行中は None。(\"tsumo\", 和了した家)、(\"ron\", ロンした家の列, 捨てた家)、(\"ryukyoku\",) のいずれか"
 #   },
 #   "補足": ["状態は不変のため、行動の適用は新しい値を返す"]
 # }
@@ -50,6 +52,7 @@ class RoundState:
     draw_pos: int
     last_draw: int | None = None
     riichi: tuple[bool, ...] = (False,) * SEAT_COUNT
+    result: tuple | None = None
 
 
 # JSON-like comment
@@ -145,25 +148,47 @@ def discard(state: RoundState, kind: int, declare_riichi: bool = False) -> Round
 
 # JSON-like comment
 # {
-#   "責務": { "play_turn": "現在の手番の家が、ツモして和了するか、打牌する" },
-#   "処理": ["ツモする", "山が尽きていれば流局とする", "和了形で役があれば和了とする", "そうでなければ打牌の方針に従って捨てる（立直もありうる）"],
+#   "責務": { "play_turn": "現在の手番の家が、ツモして和了するか、打牌する。打牌には他家のロンの判定を含む" },
+#   "処理": [
+#     "ツモする。山が尽きていれば流局とする",
+#     "和了形で役があれば、ツモ和了とする",
+#     "そうでなければ打牌の方針に従って捨てる",
+#     "他家の中で、捨て牌でロンできる家を調べる",
+#     "3家がロンできるなら流局とする（三家和了は流局とする規則）",
+#     "1家か2家がロンできるなら、その家たちのロン和了とする（ダブロン）",
+#     "誰もロンしなければ、次の家の手番に進める"
+#   ],
 #   "引数": { "state": "現在の局の状態" },
-#   "戻り値": { "state": "手番の処理後の状態", "event": "tsumo（和了）、ryukyoku（流局）、discard（打牌）のいずれか" },
+#   "戻り値": { "state": "手番の処理後の状態", "event": "tsumo、ron、ryukyoku、discard のいずれか" },
 #   "補足": ["役がない和了形は和了にならない", "打牌の方針は検証用の単純な規則（policy.choose_discard）"]
 # }
 def play_turn(state: RoundState) -> tuple[RoundState, str]:
     # ツモできなければ山が尽きており、流局とする
     drawn_state, tile = draw(state)
     if tile is None:
-        return state, "ryukyoku"
-    # 手牌（14枚）が和了形で、役があれば和了とする
-    counts = _counts(drawn_state.hands[drawn_state.turn])
-    context = _tsumo_context(drawn_state, counts)
-    if is_agari(counts) and score_hand(counts, tile, context) is not None:
-        return drawn_state, "tsumo"
+        return replace(state, result=("ryukyoku",)), "ryukyoku"
+    turn = drawn_state.turn
+    # 手牌（14枚）が和了形で、役があればツモ和了とする
+    counts = _counts(drawn_state.hands[turn])
+    if is_agari(counts) and score_hand(counts, tile, _tsumo_context(drawn_state, counts)) is not None:
+        return replace(drawn_state, result=("tsumo", turn)), "tsumo"
     # 和了できなければ、打牌の方針に従って捨てる
-    kind, declare = choose_discard(counts, tile, drawn_state.riichi[drawn_state.turn])
-    return discard(drawn_state, kind, declare), "discard"
+    kind, declare = choose_discard(counts, tile, drawn_state.riichi[turn])
+    after = discard(drawn_state, kind, declare)
+    # 他家のロンを調べる（捨てた家の次から順に）
+    seats = ron_candidates(
+        [_counts(hand) for hand in after.hands],
+        after.discards,
+        after.riichi,
+        after.wall,
+        turn,
+        kind,
+    )
+    if len(seats) == SEAT_COUNT - 1:
+        return replace(after, result=("ryukyoku",)), "ryukyoku"
+    if seats:
+        return replace(after, result=("ron", tuple(seats), turn)), "ron"
+    return after, "discard"
 
 
 # JSON-like comment
@@ -178,6 +203,21 @@ def tsumo_score(state: RoundState) -> Score | None:
         return None
     counts = _counts(state.hands[state.turn])
     return score_hand(counts, state.last_draw, _tsumo_context(state, counts))
+
+
+# JSON-like comment
+# {
+#   "責務": { "ron_score": "ロン和了した家の点数を求める" },
+#   "処理": ["局の結果がロンで、その家がロンした家に含まれるか確かめる", "捨てられた牌で、その家の手牌から点数を計算する"],
+#   "引数": { "state": "ロンの結果が出た局の状態", "seat": "和了した家の座席" },
+#   "戻り値": { "score": "点数の結果。ロンの和了でなければ None" }
+# }
+def ron_score(state: RoundState, seat: int) -> Score | None:
+    if state.result is None or state.result[0] != "ron" or seat not in state.result[1]:
+        return None
+    discarder = state.result[2]
+    kind = state.discards[discarder][-1]
+    return ron_points(_counts(state.hands[seat]), seat, kind, state.wall, state.riichi[seat])
 
 
 # JSON-like comment
