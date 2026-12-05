@@ -13,6 +13,34 @@ from mahjong.operation.safety import EmergencyStop
 
 # 既定の緊急停止の組み合わせ（X11 のキーシンボル名。Windows と macOS も同じ名前を使う）
 EMERGENCY_KEYS = ("Control_L", "Alt_L", "Escape")
+# 利用者が指定できるキーの名前（3つのOSの対応表がすべて持つもの）。英数字は1文字で指定する
+NAMED_HOTKEY_KEYS = frozenset({"Control_L", "Alt_L", "Escape", "Return", "Tab", "space"})
+# 組み合わせに必要な最少のキー数（1つだけだと、普段の操作で誤って止まるため）
+MIN_HOTKEY_KEYS = 2
+
+
+# JSON-like comment
+# {
+#   "責務": { "parse_hotkey": "利用者が書いた組み合わせの文字列（例: Control_L+Alt_L+Escape）を、キーの名前の組に変える。不正なら誤りにする" },
+#   "引数": { "text": "キーを + でつないだ文字列" },
+#   "戻り値": { "keys": "キーの名前のタプル（書いた順）" },
+#   "エラー": {
+#     "ValueError": "空、未知のキー、重複、キーが MIN_HOTKEY_KEYS 未満のいずれか"
+#   }
+# }
+def parse_hotkey(text: str) -> tuple:
+    names = [part.strip() for part in text.split("+")]
+    if any(not name for name in names):
+        raise ValueError("緊急停止のキーに空の名前がある")
+    for name in names:
+        known = name in NAMED_HOTKEY_KEYS or (len(name) == 1 and name.isascii() and name.isalnum())
+        if not known:
+            raise ValueError(f"緊急停止に使えないキー: {name}")
+    if len(set(names)) != len(names):
+        raise ValueError("緊急停止のキーが重複している")
+    if len(names) < MIN_HOTKEY_KEYS:
+        raise ValueError(f"緊急停止のキーは {MIN_HOTKEY_KEYS} つ以上にする")
+    return tuple(names)
 
 
 class EmergencyHotkey:
