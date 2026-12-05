@@ -161,16 +161,16 @@ def cnn_head(X: np.ndarray, y: np.ndarray, Xa_list: list, seed: int = 0) -> list
 #     "y_valid": "検証の正解"
 #   }
 # }
-def member_probs(train_dicts: list, eval_images: dict):
-    X, y = hog_sets(train_dicts, MLP_PER_KIND, 11)
-    Xt, yt = base.make_set(eval_images, TEST_PER_KIND, 23, "hog")
-    Xv, yv = hog_sets(train_dicts, VALID_PER_KIND, 37)
+def member_probs(train_dicts: list, eval_images: dict, offset: int = 0):
+    X, y = hog_sets(train_dicts, MLP_PER_KIND, 11 + offset)
+    Xt, yt = base.make_set(eval_images, TEST_PER_KIND, 23 + offset, "hog")
+    Xv, yv = hog_sets(train_dicts, VALID_PER_KIND, 37 + offset)
     mlp_t, mlp_v = mlp_head(X, y, [Xt, Xv])
     soft_t, soft_v = softmax_head(X, y, [Xt, Xv])
-    Ic, yc = image_sets(train_dicts, CNN_PER_KIND, 11, True)
-    Ict, yct = cnn.make_images(eval_images, TEST_PER_KIND, 23, False)
-    Icv, ycv = image_sets(train_dicts, VALID_PER_KIND, 37, False)
-    cnn_t, cnn_v = cnn_head(Ic, yc, [Ict, Icv])
+    Ic, yc = image_sets(train_dicts, CNN_PER_KIND, 11 + offset, True)
+    Ict, yct = cnn.make_images(eval_images, TEST_PER_KIND, 23 + offset, False)
+    Icv, ycv = image_sets(train_dicts, VALID_PER_KIND, 37 + offset, False)
+    cnn_t, cnn_v = cnn_head(Ic, yc, [Ict, Icv], seed=offset)
     test = {"mlp": mlp_t, "softmax": soft_t, "cnn": cnn_t}
     valid = {"mlp": mlp_v, "softmax": soft_v, "cnn": cnn_v}
     return test, yt, valid, ycv
