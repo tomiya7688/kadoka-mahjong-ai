@@ -21,6 +21,8 @@ EVENT_MOUSE_MOVED = 5
 CG_BUTTON = {BUTTON_LEFT: 0, BUTTON_RIGHT: 1}
 # 修飾キーの押下を表すフラグ（kCGEventFlagMaskControl、kCGEventFlagMaskAlternate）
 MODIFIER_FLAGS = {"Control_L": 1 << 18, "Alt_L": 1 << 19}
+# イベントの種類: フラグの変化（kCGEventFlagsChanged）
+EVENT_FLAGS_CHANGED = 12
 # キーの名前から、仮想キーコード（kVK_ANSI_* など。US 配列の位置）
 KEY_CODES = {
     "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11,
@@ -53,6 +55,10 @@ def _frameworks():
     cg.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
     cg.CGEventSourceKeyState.argtypes = [ctypes.c_int32, ctypes.c_uint16]
     cg.CGEventSourceKeyState.restype = ctypes.c_bool
+    cg.CGEventSetType.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    cg.CGEventSetType.restype = None
+    cg.CGEventSetFlags.argtypes = [ctypes.c_void_p, ctypes.c_uint64]
+    cg.CGEventSetFlags.restype = None
     cg.CGEventSourceFlagsState.argtypes = [ctypes.c_int32]
     cg.CGEventSourceFlagsState.restype = ctypes.c_uint64
     cg.CGEventSourceButtonState.argtypes = [ctypes.c_int32, ctypes.c_uint32]
@@ -144,6 +150,11 @@ class MacBackend:
         event = self._cg.CGEventCreateKeyboardEvent(None, self.keycode(key), down)
         if not event:
             raise OSError("CGEventCreateKeyboardEvent に失敗")
+        flag = MODIFIER_FLAGS.get(key)
+        if flag is not None:
+            # 修飾キーは、フラグの変化（flagsChanged）として送り、フラグを設定する
+            self._cg.CGEventSetType(event, EVENT_FLAGS_CHANGED)
+            self._cg.CGEventSetFlags(event, flag if down else 0)
         self._cg.CGEventPost(HID_EVENT_TAP, event)
         self._cf.CFRelease(event)
 
