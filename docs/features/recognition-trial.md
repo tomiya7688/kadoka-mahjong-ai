@@ -139,6 +139,23 @@
 - 読み取り: 前回の +0.039 は、乱数の種による揺れの範囲に入った。平均の差は、どの組も標準偏差より小さく、3つの種では効果を確かめられない。前回の結果は、確かな改善として扱わない。
 - 注意: 種は3つだけ。差の平均が小さいので、正負のどちらも断定できない。
 
+## 別デザインの絵の調査（2026-12-05）
+
+- 目的: 第三のデザイン（ゲームの絵）に続く、独立した別デザインを探し、未知の絵での評価を増やす。
+- 結果（ライセンスを確かめて、使えるかを判断）:
+
+| 候補 | ライセンス | 判断 |
+| --- | --- | --- |
+| OpenGameArt「Mahjong tileset」（Code Inferno） | CC BY 3.0 | 使用済み（第三のデザイン） |
+| OpenGameArt node/55425 | 同じ Code Inferno のセット | 重複のため不採用 |
+| npm `riichi-mahjong-tiles`、`react-riichi-mahjong-tiles` | MIT、CC-BY-4.0 | FluffyStuff の元絵と同じため、独立しない |
+| npm `@konoui/mjimage` | MIT | 絵は描画コードの実行で作る。実行しないので不採用 |
+| npm `tilekit` | ISC | 字形を実行時に `hanzi-writer-data`（Arphic）から読む。同梱の絵が無いので不採用 |
+| itch.io の数点（Blueeyedrat、Natonato） | 記載なし | ライセンスを確かめられないので不採用 |
+| OpenGameArt の tiles-6 | - | 麻雀の絵ではない |
+
+- 読み取り: ライセンスが確かで、描画コードを実行せずに絵を取り出せる、独立した別デザインは見つからなかった。絵の種類を増やすには、利用者が持つ、または再配布が許された絵（ラベル付きの切り出し）が要る。
+
 ## 方法（試作の初版: 英数字の代用）
 
 - 試作の場所: `experiments/recognition_trial.py`（実行: `PYTHONPATH=src python3 experiments/recognition_trial.py`）。
