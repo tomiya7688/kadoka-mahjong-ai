@@ -119,6 +119,9 @@ def test_emergency_hotkey_fires_on_real_key_presses(backend):
         for key in EMERGENCY_KEYS:
             backend.key_down(key)
         try:
+            # どのキーが OS に押下として見えないかを、失敗の表示で分かるようにする
+            for key in EMERGENCY_KEYS:
+                assert wait_until(lambda k=key: backend.key_is_down(k)), f"キー {key} が押下として見えない"
             fired = wait_until(hotkey.stop.is_stopped, timeout=3.0)
         finally:
             for key in reversed(EMERGENCY_KEYS):
