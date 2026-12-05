@@ -13,6 +13,7 @@ CG_PATH = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"
 CF_PATH = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
 HID_EVENT_TAP = 0
 COMBINED_SESSION_STATE = 0
+HID_SYSTEM_STATE = 1
 EVENT_LEFT_DOWN = 1
 EVENT_LEFT_UP = 2
 EVENT_RIGHT_DOWN = 3
@@ -207,4 +208,8 @@ class MacBackend:
         flag = MODIFIER_FLAGS.get(key)
         if flag is None:
             return False
-        return bool(self._cg.CGEventSourceFlagsState(COMBINED_SESSION_STATE) & flag)
+        # 合成の入力は HID の状態に入るので、セッションの状態と HID の状態の両方を読む
+        for state in (COMBINED_SESSION_STATE, HID_SYSTEM_STATE):
+            if self._cg.CGEventSourceFlagsState(state) & flag:
+                return True
+        return False
