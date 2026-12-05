@@ -109,3 +109,20 @@ def test_emergency_stop_before_any_input_leaves_the_pointer_where_it_was(backend
     time.sleep(0.2)
     assert backend.pointer()[:2] == (10, 20)
     assert not backend.key_is_down("a")
+
+
+def test_emergency_hotkey_fires_on_real_key_presses(backend):
+    from mahjong.operation.hotkey import EMERGENCY_KEYS, EmergencyHotkey
+    hotkey = EmergencyHotkey(backend, interval=0.01)
+    hotkey.start()
+    try:
+        for key in EMERGENCY_KEYS:
+            backend.key_down(key)
+        try:
+            fired = wait_until(hotkey.stop.is_stopped, timeout=3.0)
+        finally:
+            for key in reversed(EMERGENCY_KEYS):
+                backend.key_up(key)
+        assert fired, "組み合わせのキーを押したのに、緊急停止が働かなかった"
+    finally:
+        hotkey.close()

@@ -20,7 +20,7 @@ KEYEVENTF_KEYUP = 0x0002
 VK_LBUTTON = 0x01
 VK_RBUTTON = 0x02
 # キーの名前から仮想キーコード（名前付きのキーだけ。1文字のキーは VkKeyScan で求める）
-NAMED_KEYS = {"Return": 0x0D, "Escape": 0x1B, "space": 0x20, "Tab": 0x09}
+NAMED_KEYS = {"Return": 0x0D, "Escape": 0x1B, "space": 0x20, "Tab": 0x09, "Control_L": 0xA2, "Alt_L": 0xA4}
 BUTTON_FLAGS = {BUTTON_LEFT: (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
                 BUTTON_RIGHT: (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP)}
 

@@ -93,3 +93,36 @@ def test_emergency_stop_before_any_input_leaves_the_pointer_where_it_was(backend
         Executor(backend, stop=stop).run([MouseMove(500, 600), KeyTap("a")])
     assert backend.pointer()[:2] == (10, 20)
     assert not backend.key_is_down("a")
+
+
+def test_emergency_hotkey_fires_on_real_key_presses(backend):
+    from mahjong.operation.hotkey import EMERGENCY_KEYS, EmergencyHotkey
+    hotkey = EmergencyHotkey(backend, interval=0.01)
+    hotkey.start()
+    try:
+        for key in EMERGENCY_KEYS:
+            backend.key_down(key)
+        try:
+            deadline_ok = _wait(hotkey.stop.is_stopped)
+        finally:
+            for key in reversed(EMERGENCY_KEYS):
+                backend.key_up(key)
+        assert deadline_ok, "組み合わせのキーを押したのに、緊急停止が働かなかった"
+    finally:
+        hotkey.close()
+
+
+def _wait(check, timeout: float = 3.0) -> bool:
+    # JSON-like comment
+    # {
+    #   "責務": { "_wait": "条件が真になるまで短い間隔で確かめる" },
+    #   "引数": { "check": "真偽を返す関数", "timeout": "待つ上限（秒）" },
+    #   "戻り値": { "ok": "上限までに真になったら真" }
+    # }
+    import time
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if check():
+            return True
+        time.sleep(0.01)
+    return check()

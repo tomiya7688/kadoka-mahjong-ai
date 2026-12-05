@@ -44,6 +44,14 @@ class EmergencyStop:
 
     # JSON-like comment
     # {
+    #   "責務": { "is_stopped": "止められているかを返す（監視のテストなどで使う）" },
+    #   "戻り値": { "stopped": "止められていれば真" }
+    # }
+    def is_stopped(self) -> bool:
+        return self._event.is_set()
+
+    # JSON-like comment
+    # {
     #   "責務": { "check": "止められていれば例外を出す。入力を1つ送る前に毎回呼ぶ" },
     #   "エラー": { "Stopped": "緊急停止が働いている" }
     # }
