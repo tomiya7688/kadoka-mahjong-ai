@@ -75,6 +75,7 @@ class MacBackend:
         _cg: CoreGraphics のハンドル
         _cf: CoreFoundation のハンドル
         _pos: 最後に動かした位置（ボタンのイベントを、その位置で送るため）
+        _held: 今押されている修飾キーのフラグ（送るイベントに設定するため）
     """
 
     # JSON-like comment
@@ -85,6 +86,7 @@ class MacBackend:
     def __init__(self) -> None:
         self._cg, self._cf = _frameworks()
         self._pos = self.pointer()[:2]
+        self._held = 0
 
     # JSON-like comment
     # {
@@ -153,9 +155,12 @@ class MacBackend:
             raise OSError("CGEventCreateKeyboardEvent に失敗")
         flag = MODIFIER_FLAGS.get(key)
         if flag is not None:
-            # 修飾キーは、フラグの変化（flagsChanged）として送り、フラグを設定する
+            # 修飾キーは、フラグの変化（flagsChanged）として送る
+            self._held = (self._held | flag) if down else (self._held & ~flag)
             self._cg.CGEventSetType(event, EVENT_FLAGS_CHANGED)
-            self._cg.CGEventSetFlags(event, flag if down else 0)
+        if flag is not None or self._held:
+            # 送るイベントには、今押されている修飾キーをすべて設定する（後の入力が前の修飾を消さないように）
+            self._cg.CGEventSetFlags(event, self._held)
         self._cg.CGEventPost(HID_EVENT_TAP, event)
         self._cf.CFRelease(event)
 
