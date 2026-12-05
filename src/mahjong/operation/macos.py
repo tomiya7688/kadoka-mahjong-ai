@@ -19,6 +19,8 @@ EVENT_RIGHT_DOWN = 3
 EVENT_RIGHT_UP = 4
 EVENT_MOUSE_MOVED = 5
 CG_BUTTON = {BUTTON_LEFT: 0, BUTTON_RIGHT: 1}
+# 修飾キーの押下を表すフラグ（kCGEventFlagMaskControl、kCGEventFlagMaskAlternate）
+MODIFIER_FLAGS = {"Control_L": 1 << 18, "Alt_L": 1 << 19}
 # キーの名前から、仮想キーコード（kVK_ANSI_* など。US 配列の位置）
 KEY_CODES = {
     "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11,
@@ -51,6 +53,8 @@ def _frameworks():
     cg.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
     cg.CGEventSourceKeyState.argtypes = [ctypes.c_int32, ctypes.c_uint16]
     cg.CGEventSourceKeyState.restype = ctypes.c_bool
+    cg.CGEventSourceFlagsState.argtypes = [ctypes.c_int32]
+    cg.CGEventSourceFlagsState.restype = ctypes.c_uint64
     cg.CGEventSourceButtonState.argtypes = [ctypes.c_int32, ctypes.c_uint32]
     cg.CGEventSourceButtonState.restype = ctypes.c_bool
     cf.CFRelease.argtypes = [ctypes.c_void_p]
@@ -186,4 +190,10 @@ class MacBackend:
     #   "戻り値": { "down": "押されていれば真" }
     # }
     def key_is_down(self, key: str) -> bool:
-        return bool(self._cg.CGEventSourceKeyState(COMBINED_SESSION_STATE, self.keycode(key)))
+        if bool(self._cg.CGEventSourceKeyState(COMBINED_SESSION_STATE, self.keycode(key))):
+            return True
+        # 修飾キー（Control・Option）は、キーごとの状態に出ないことがあるので、修飾フラグでも読む
+        flag = MODIFIER_FLAGS.get(key)
+        if flag is None:
+            return False
+        return bool(self._cg.CGEventSourceFlagsState(COMBINED_SESSION_STATE) & flag)
