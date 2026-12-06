@@ -36,7 +36,7 @@
 | ネイティブ核（Rust） | 対局の核を Rust で書き、Python から呼ぶ。学習データの大量生成のため | [ネイティブ核の設計](features/native-core.md) | 実装中 | 2026-12-06 |
 | 麻雀ゲーム（対局の実行環境） | 組み込みと外部のAIで対戦し、CLIで高速に回す。観戦のGUI、対局の記録 | [麻雀ゲーム](features/mahjong-game.md) | 提案 | 2026-12-06 |
 | AIの接続（組み込みと外部） | 標準入出力でMJAI形式のイベントを送り、行動を返す。組み込みのrandomとeval | [AIの接続](features/game-ai-protocol.md) | 提案 | 2026-12-06 |
-| データ形式 | 認識・シミュレータ・データセットで共通のMJAI形式。書き出しと読み込み | [データ形式](features/dataset-format.md) | 提案 | 2026-12-06 |
+| データ形式 | 色々な麻雀のデータ形式を、共通の内部形式を介して自動で読み書きする（MJAI、天鳳など） | [データ形式](features/dataset-format.md) | 提案 | 2026-12-06 |
 
 ## 判断記録
 
@@ -57,6 +57,7 @@
   - [ADR-0014: 対局の高速な核（対戦経路）を Rust で書き、Python から呼ぶ](decisions/0014-rust-native-core.md)
   - [ADR-0015: 麻雀ゲーム（シミュレータ）を学習と評価の環境として作り、認識を含む汎用のAIパッケージに接続する](decisions/0015-game-first-direction.md)
   - [ADR-0016: 認識・シミュレータ・AIの入出力・データセットを、麻雀の標準形式（MJAI 形式）で統一する](decisions/0016-mjai-shared-format.md)
+  - [ADR-0017: 麻雀のデータ形式は、共通の内部形式を介して自動で相互変換する](decisions/0017-dataset-format-registry.md)
 
 ## 未作成の文書（予定）
 
