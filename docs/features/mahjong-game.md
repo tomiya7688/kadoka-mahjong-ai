@@ -14,7 +14,7 @@
 - 対象:
   - 四人麻雀の半荘（東風戦と東南戦）を、ルールの設定に従って進める。
   - 組み込みのAI（ランダム、評価関数）と、外部のAI（Python など）を、同じ仕組みで対戦させる。
-  - 対局の結果から、学習データ（MJAI 形式）を出す。一般的なデータセット（MJAI 形式）を読み込んで、局を再生する。
+  - 対局の結果から、学習データ（MJAI 形式）を出す。他の形式のデータは、アプリ側で MJAI に変換してから使う（[ADR-0018](../decisions/0018-converter-in-app-layer.md)）。
   - CLI（一括の高速な対戦）と、GUI（観戦。ゆっくり進む）。
 - 対象外（この段階）:
   - 実際のオンライン対戦サービスへの接続。
@@ -33,7 +33,7 @@
   - 組み込みの AI: `random`（合法な行動から一様に選ぶ）、`eval`（向聴数と有効牌で打牌を選ぶ、鳴きと立直を簡単な規則で決める）。
   - 外部の AI: 標準入出力の行単位の JSON で接続する（[AIの接続](game-ai-protocol.md)）。
   - 対局結果の出力: MJAI 形式の対局ログ、半荘ごとの結果（点数、順位、役）の要約。
-  - データセットの取り込み: MJAI 形式のログを読み、局を再生して検査する（[データ形式](dataset-format.md)）。
+  - MJAI 形式のログを読み、局を再生して検査する（[データ形式](dataset-format.md)）。他形式の変換は、アプリ側が受け持つ。
 - 品質要件・制約:
   - 速度: 1コアで毎秒何局を出せるかを、同一環境で計測して記録する。目標の数値は計測後に決める（[ネイティブ核](native-core.md) の計測と合わせる）。
   - 正しさ: 規則の判定は、既存の Python の参照経路（`src/mahjong/`）と差分検証で一致させる。
@@ -49,7 +49,7 @@
 | `mj-core` | 牌、山、局の進行、和了と点数、ルールの設定、半荘の進行（点棒と順位） |
 | `mj-ai` | 組み込みの AI（random、eval）と、外部 AI の接続（行単位 JSON） |
 | `mj-log` | MJAI 形式の書き出しと読み込み、局の再生による検査 |
-| `mj-cli` | 実行ファイル `mahjong`（`sim`、`replay`、`import` の副コマンド） |
+| `mj-cli` | 実行ファイル `mahjong`（`sim`、`replay` の副コマンド） |
 | `mahjong_native` | Python から呼ぶ薄い層（PyO3）。学習のループから使う |
 
 - GUI は Rust で作らず、Python の tkinter で作る。`mahjong replay` が出す1手ずつの JSON 行を読んで表示し、速さを変えられるようにする（[ADR-0011](../decisions/0011-settings-native-window.md) の方針に揃える）。
@@ -83,7 +83,6 @@
 - `mahjong sim --rules <プリセット> --games N --seats eval,eval,random,external:python my_ai.py --seed S --threads T --out DIR`
   - N 半荘を T 並列で回し、結果の要約（平均順位、平均点、和了率など）を表示する。`--out` があれば MJAI ログを書く。
 - `mahjong replay <MJAI ファイル>`: 1手ずつの JSON 行を標準出力に出す（GUI が読む）。
-- `mahjong import <MJAI ファイル>...`: 読み込んで局を再生し、矛盾が無いかを検査する。
 
 ### GUI（観戦）
 
@@ -140,7 +139,7 @@ sequenceDiagram
 1. 局の進行（Rust）、組み込みの random AI、CLI の `sim`（1半荘）。差分検証で、既存の参照経路と一致させる。
 2. 組み込みの eval AI、鳴きと立直の判断、半荘の進行（点棒、順位、ウマ）。
 3. 外部 AI の接続（[AIの接続](game-ai-protocol.md)）と、Python のランダム AI の例。
-4. MJAI の書き出しと読み込み（[データ形式](dataset-format.md)）、一般的なデータセットの取り込み。
+4. MJAI の書き出しと読み込み（[データ形式](dataset-format.md)）。他形式の変換は、アプリ側（[ADR-0018](../decisions/0018-converter-in-app-layer.md)）。
 5. GUI（観戦）。
 6. 速度の計測と最適化。
 
