@@ -109,6 +109,12 @@ sequenceDiagram
 - 既定の待ち受け: 指定が無ければ 127.0.0.1 だけで待つ。
 - 完了条件: 上の検証が自動テストで通る（CI で実行する）。
 
+## 実装の状態（この版）
+
+- 実装済み: `python -m mahjong_app serve --stdio`、`--tcp`、`--http`（[src/mahjong_app/serve.py](../../src/mahjong_app/serve.py)）。応答は最小の AI（[src/mahjong_app/mjai_bot.py](../../src/mahjong_app/mjai_bot.py)）で、打牌だけを返す（鳴き・立直はしない）。
+- 差分検証: 同じイベントの列を、3経路で送り、同じ応答になることを [tests/test_mahjong_app.py](../../tests/test_mahjong_app.py) で確かめる。
+- 未実装（次の段階）: トークン認証（ループバック以外の待ち受けは、今は拒否する）、2 秒の時間切れ、要求ごとの記録（ログ）、AI の差し込み口（`ai_api.load_policy`）の利用。
+
 ## 関連資料
 
 - [ADR-0019](../decisions/0019-ai-serving-apis.md)、[AIの接続](game-ai-protocol.md)、[データ形式](dataset-format.md)、[AIの差し込み口](ai-interface.md)

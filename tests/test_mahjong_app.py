@@ -1,0 +1,170 @@
+"""アプリ層（MJAI の AI の提供）のテスト。
+
+標準入出力・TCP・HTTP の3経路が、同じイベントに同じ応答を返すことを確かめる（差分検証）。
+設計: docs/features/ai-serving-api.md（ADR-0019）
+"""
+
+import http.client
+import io
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+from mahjong_app.mjai_bot import parse_tile, tile_name
+from mahjong_app.serve import decide_from_events, make_http_server, make_tcp_server, serve_lines
+
+HAND_ME = ["1m", "2m", "3m", "4m", "5mr", "6m", "7m", "8m", "9m", "E", "E", "S", "S"]
+
+# 自分（座席0）の対局の例。他家の手牌は伏せる（?）
+EVENTS = [
+    {"type": "start_game", "id": 0},
+    {"type": "start_kyoku", "bakaze": "E", "kyoku": 1, "honba": 0, "kyotaku": 0, "oya": 0,
+     "dora_marker": "1p", "scores": [25000, 25000, 25000, 25000],
+     "tehais": [HAND_ME, ["?"] * 13, ["?"] * 13, ["?"] * 13]},
+    {"type": "tsumo", "actor": 0, "pai": "P"},
+    {"type": "dahai", "actor": 0, "pai": "P", "tsumogiri": True},
+    {"type": "tsumo", "actor": 1, "pai": "?"},
+    {"type": "dahai", "actor": 1, "pai": "S", "tsumogiri": False},
+    {"type": "pon", "actor": 0, "target": 1, "pai": "S", "consumed": ["S", "S"]},
+    {"type": "dahai", "actor": 0, "pai": "E", "tsumogiri": False},
+    {"type": "tsumo", "actor": 0, "pai": "9m"},
+    {"type": "end_kyoku"},
+    {"type": "end_game"},
+]
+
+
+def test_tile_names_round_trip_including_red_five():
+    # 赤い5（5mr）は種類 4 の赤。字牌は 27〜33
+    assert parse_tile("5mr") == (4, True)
+    assert tile_name(4, True) == "5mr"
+    assert parse_tile("C") == (33, False)
+    assert tile_name(27) == "E"
+
+
+@pytest.mark.parametrize("bad", ["0m", "3mr", "10p", "Z", "?"])
+def test_bad_tile_names_are_rejected(bad):
+    with pytest.raises(ValueError):
+        parse_tile(bad)
+
+
+def test_bot_discards_its_own_draw_and_stays_silent_on_others_turns():
+    replies = [decide_from_events(EVENTS[: i + 1]) for i in range(len(EVENTS))]
+    # 自分のツモ（P）には打牌で応える。打牌は今の手牌（14枚）の牌
+    assert replies[2]["type"] == "dahai"
+    assert replies[2]["actor"] == 0
+    assert replies[2]["pai"] in HAND_ME + ["P"]
+    # 他家のツモ・打牌には none
+    assert replies[4] == {"type": "none"}
+    assert replies[5] == {"type": "none"}
+    # 自分のポン（S S を使う）の後は、打牌で応える
+    assert replies[6]["type"] == "dahai"
+    assert replies[-1] == {"type": "none"}
+
+
+def test_serve_lines_stops_after_end_game():
+    out: list[str] = []
+    serve_lines((json.dumps(event) for event in EVENTS), out.append)
+    assert len(out) == len(EVENTS)
+
+
+def test_stdin_style_input_with_blank_lines_is_accepted():
+    out: list[str] = []
+    lines = ["", json.dumps(EVENTS[0]), "   ", json.dumps(EVENTS[1])]
+    serve_lines(lines, out.append)
+    assert out == [json.dumps({"type": "none"}, separators=(",", ":"))] * 2
+
+
+def test_unknown_event_is_rejected():
+    with pytest.raises(ValueError):
+        decide_from_events([{"type": "no_such_event"}])
+
+
+def test_tcp_and_http_refuse_non_loopback_hosts():
+    with pytest.raises(ValueError):
+        make_tcp_server("0.0.0.0", 0)
+    with pytest.raises(ValueError):
+        make_http_server("0.0.0.0", 0)
+
+
+def _stdio_replies() -> list[dict]:
+    out: list[str] = []
+    serve_lines((json.dumps(event) for event in EVENTS), out.append)
+    return [json.loads(line) for line in out]
+
+
+def _tcp_replies() -> list[dict]:
+    server = make_tcp_server("127.0.0.1", 0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with socket.create_connection(server.server_address, timeout=5) as conn:
+            conn.sendall("".join(json.dumps(e) + "\n" for e in EVENTS).encode("utf-8"))
+            conn.shutdown(socket.SHUT_WR)
+            data = b""
+            while chunk := conn.recv(65536):
+                data += chunk
+        return [json.loads(line) for line in data.decode("utf-8").splitlines()]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _http_replies() -> list[dict]:
+    server = make_http_server("127.0.0.1", 0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = server.server_address
+    try:
+        replies = []
+        for i in range(len(EVENTS)):
+            conn = http.client.HTTPConnection(host, port, timeout=5)
+            conn.request("POST", "/v1/decide", body=json.dumps({"events": EVENTS[: i + 1]}),
+                         headers={"Content-Type": "application/json"})
+            response = conn.getresponse()
+            assert response.status == 200
+            replies.append(json.loads(response.read())["action"])
+            conn.close()
+        return replies
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_three_transports_return_the_same_replies():
+    # 差分検証: 標準入出力・TCP・HTTP で、同じイベントに同じ応答
+    stdio = _stdio_replies()
+    assert _tcp_replies() == stdio
+    assert _http_replies() == stdio
+
+
+def test_http_health_and_bad_request():
+    server = make_http_server("127.0.0.1", 0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = server.server_address
+    try:
+        conn = http.client.HTTPConnection(host, port, timeout=5)
+        conn.request("GET", "/v1/health")
+        assert json.loads(conn.getresponse().read())["ok"] is True
+        conn = http.client.HTTPConnection(host, port, timeout=5)
+        conn.request("POST", "/v1/decide", body="{not json")
+        assert conn.getresponse().status == 400
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_cli_stdio_runs_the_bot_as_a_child_process():
+    src = Path(__file__).resolve().parents[1] / "src"
+    env = dict(os.environ, PYTHONPATH=str(src))
+    payload = "".join(json.dumps(e) + "\n" for e in EVENTS)
+    result = subprocess.run([sys.executable, "-m", "mahjong_app", "serve", "--stdio"], input=payload,
+                            capture_output=True, text=True, env=env, timeout=60)
+    assert result.returncode == 0, result.stderr
+    assert len(result.stdout.splitlines()) == len(EVENTS)
