@@ -1,13 +1,13 @@
 # 操作の設定
 
-> 状態: 提案 / 最終確認日: 2026-12-03 / 親ページ: [設計書の目次](../README.md)
+> 状態: 一部実装（入力・緊急停止・確認・設定。行動と操作の対応の定義は未実装） / 最終確認日: 2026-12-06 / 親ページ: [設計書の目次](../README.md)
 
 ## 要約
 
 - 目的: AIが選んだ行動（打牌、鳴き、リーチ、和了、見送りなど）を、画面上のクリックやキー入力に変換して実行する。
 - 設定: 利用者が、ボタンや牌の位置、キー入力を登録できる。設定がなくても、汎用の方法で動くことを目指す。
 - 安全: 誤操作を防ぐため、実行前に確認する手段を持つ。
-- 状態: 提案
+- 状態: 一部実装（[操作の入力方法](operation-input.md) を参照）
 - 親ページ: [設計書の目次](../README.md)
 - 関連: [ADR-0004](../decisions/0004-perception-decision-action.md)、[画面認識と教示](screen-recognition.md)、[概要](../architecture/overview.md)
 
@@ -94,12 +94,17 @@ sequenceDiagram
 
 ## 未解決事項
 
-- 操作の方式（画面の相対位置か、認識した牌の位置か）の最終決定。
-- OSごとの操作の違い（Windows、macOS、Linux）。
-- 緊急停止の方法（キー、画面の操作、常駐の仕組みなど）。
-- 操作定義の保存形式（JSONなど）と、共有の方法。
+- 操作の方式: 認識した牌の位置を基準にする（[ADR-0009](../decisions/0009-operation-input-method.md)、暫定採用）。画面の相対位置（候補1）の扱いは未決定。
+- OSごとの操作: Linux（X11）、Windows、macOS は実装済み（CI で確認）。Wayland は未実装。実機の確認は利用者の環境で行う。
+- 緊急停止: 既定は Control + Alt + Escape を実装済み。組み合わせの指定は設定の窓から行う（[ADR-0011](../decisions/0011-settings-native-window.md)）。
+- 操作定義（行動と操作の対応）の形式と、その保存: 未決定（設定ファイルの形式は JSON に決定済み。操作定義の形式は未実装）。
+- 共有の方法: 未決定。
 
 ## 関連資料
 
 - 関連: [ADR-0004](../decisions/0004-perception-decision-action.md)、[画面認識と教示](screen-recognition.md)
-- 実装とテストの場所: 未作成
+- 実装とテストの場所:
+  - 入力の層: `src/mahjong/operation/`（座標、入力イベント、送り先、緊急停止、確認、実行器、実行の入口 `runner.py`）
+  - OSごとの送り先: `x11.py`、`windows.py`、`macos.py`
+  - 設定: `settings.py`（検査と保存）、`settings_gui.py`（窓）、`settings_cli.py`（起動）
+  - テスト: `tests/test_operation*.py`
