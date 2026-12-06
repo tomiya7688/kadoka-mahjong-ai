@@ -2,11 +2,11 @@
 
 ## 要約
 
-- 目的: 色々な麻雀のデータ形式を、利用者が変換スクリプトを書かずに読み書きできるようにする。
-- 状態: 提案
+- 目的: 色々な麻雀のデータ形式を、利用者が変換スクリプトを書かずに使えるようにする。コア（シミュレータ・学習）は MJAI 形式だけを扱い、他形式との変換はアプリ側（AI を動かす製品）が受け持つ。
+- 状態: 提案（変換の場所は [ADR-0018](../decisions/0018-converter-in-app-layer.md) により、アプリ側）
 - 最終確認日: 2026-12-06
 - 親ページ: [設計書の目次](../README.md)
-- 関連機能・ADR: [ADR-0017](../decisions/0017-dataset-format-registry.md)、[ADR-0016](../decisions/0016-mjai-shared-format.md)、[AIの接続](game-ai-protocol.md)、[麻雀ゲーム](mahjong-game.md)
+- 関連機能・ADR: [ADR-0017](../decisions/0017-dataset-format-registry.md)、[ADR-0018](../decisions/0018-converter-in-app-layer.md)、[ADR-0016](../decisions/0016-mjai-shared-format.md)、[AIの接続](game-ai-protocol.md)、[麻雀ゲーム](mahjong-game.md)
 
 ## 背景と範囲
 
@@ -53,7 +53,7 @@
 | 天鳳の XML（mjlog） | 対応 | 対象外 | 変換の公開実装（[mjlog2json-core](https://docs.rs/crate/mjlog2json-core/latest/source/src/conv.rs)）から読み取る | 実装予定（第2段階） |
 | 雀魂の牌譜（JSON） | 未対応 | 未対応 | 仕様を未調査 | 候補（第3段階以降） |
 
-- 形式を追加するときは、この表に出典と状態を書き、テストを足す。
+- 形式を追加するときは、この表に出典と状態を書き、テストを足す。変換器はアプリ側に置く（コアには置かない）。
 
 ### 形式の自動判定
 
@@ -73,11 +73,13 @@
 - IR を、指定の形式に変換する。形式で表せない情報は、警告を出し、落とす。
 - ファイルは一時ファイルに書いてから置き換える（途中で壊れたファイルを残さない）。
 
-### 利用
+### 配置（コアとアプリの境界）
 
-- CLI: `mahjong convert 入力ファイル --to mjai --out 出力ファイル`（入力の形式は自動判定。`--from` で指定もできる）。
-- Python: `mahjong_data.read(path)` で、形式を問わず局の列を得る。`mahjong_data.write(records, path, format="mjai")` で書き出す。
-- 学習のコードは、`mahjong_data.read` の結果（局面と行動の列）だけを使う。形式は意識しない。
+- コア（`mahjong sim`、`mahjong_native`）: MJAI 形式だけを読み書きする。他形式の変換器は持たない。
+- アプリ側（Python パッケージ `mahjong_app`）: 形式の判定、形式ごとのアダプタ、MJAI への変換を持つ。
+  - 学習: 外部の形式のデータを、MJAI に変換してコアの学習の入口に渡す。
+  - 実行: 認識の結果を、MJAI のイベントに変換して AI に渡す。
+- 利用者は、`mahjong_app` の関数（例: `mahjong_app.to_mjai(path)`）を呼ぶだけで、変換を書く必要はない。
 
 ## 動作フロー
 

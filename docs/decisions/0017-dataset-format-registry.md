@@ -1,6 +1,6 @@
 # ADR-0017: 麻雀のデータ形式は、共通の内部形式を介して自動で相互変換する
 
-- 状態: 採用 / 日付: 2026-12-06
+- 状態: 一部置換（[ADR-0018](0018-converter-in-app-layer.md)。変換の場所を、コアの CLI からアプリ側へ移す。IR と形式ごとのアダプタの考え方は残す） / 日付: 2026-12-06
 - 関連: [データ形式](../features/dataset-format.md)、[ADR-0016](0016-mjai-shared-format.md)、[AIの接続](../features/game-ai-protocol.md)
 
 ## 背景
