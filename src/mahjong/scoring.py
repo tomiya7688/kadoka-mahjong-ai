@@ -34,7 +34,8 @@ class Context:
     #     "dealer": "親なら真",
     #     "round_wind": "場風（0が東、1が南、2が西、3が北）",
     #     "seat_wind": "自風（0が東、1が南、2が西、3が北）",
-    #     "dora": "ドラの枚数（表・裏・赤ドラを合わせた数）"
+    #     "dora": "ドラの枚数（表・裏・赤ドラを合わせた数）",
+    #     "open_tanyao": "喰いタン（副露の断么九）を役として認めるなら真"
     #   },
     #   "補足": ["ドラは役にはならず、翻数に加えるだけとする"]
     # }
@@ -44,6 +45,7 @@ class Context:
     round_wind: int = 0
     seat_wind: int = 0
     dora: int = 0
+    open_tanyao: bool = True
 
 
 @dataclass(frozen=True)
@@ -502,8 +504,9 @@ def _round_up_100(value: int) -> int:
 #   "戻り値": { "ctx": "ツモ和了の状況" },
 #   "補足": ["立直・ドラは含めない。対局エンジンが状態を持つようになったら、その値を使う"]
 # }
-def tsumo_context(seat: int, riichi: bool = False, dora: int = 0) -> Context:
-    return Context(riichi=riichi, tsumo=True, dealer=seat == 0, round_wind=0, seat_wind=seat, dora=dora)
+def tsumo_context(seat: int, riichi: bool = False, dora: int = 0, open_tanyao: bool = True) -> Context:
+    return Context(riichi=riichi, tsumo=True, dealer=seat == 0, round_wind=0, seat_wind=seat, dora=dora,
+                   open_tanyao=open_tanyao)
 
 
 # JSON-like comment
@@ -518,8 +521,9 @@ def tsumo_context(seat: int, riichi: bool = False, dora: int = 0) -> Context:
 #   "戻り値": { "ctx": "ロン和了の状況" },
 #   "補足": ["門前のロンは符に10を加える（scoring の計算で扱う）"]
 # }
-def ron_context(seat: int, riichi: bool = False, dora: int = 0) -> Context:
-    return Context(riichi=riichi, tsumo=False, dealer=seat == 0, round_wind=0, seat_wind=seat, dora=dora)
+def ron_context(seat: int, riichi: bool = False, dora: int = 0, open_tanyao: bool = True) -> Context:
+    return Context(riichi=riichi, tsumo=False, dealer=seat == 0, round_wind=0, seat_wind=seat, dora=dora,
+                   open_tanyao=open_tanyao)
 
 
 # JSON-like comment

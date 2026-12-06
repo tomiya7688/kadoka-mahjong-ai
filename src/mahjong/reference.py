@@ -21,6 +21,7 @@ from mahjong.hand import (
 )
 from mahjong.open_hand import MELD_KAN
 from mahjong.policy import choose_discard
+from mahjong.rules import DEFAULT_RULES, RuleSet
 from mahjong.ron import ron_check, ron_points
 from mahjong.scoring import tsumo_context
 from mahjong.tiles import KIND_COUNT
@@ -58,7 +59,8 @@ class IllegalAction(Exception):
 #     "kans": "局全体の槓の数",
 #     "rinshan_pos": "次に引く嶺上牌の位置（王牌の先頭から）",
 #     "reds": "家ごとの、赤い5を持っている種類の集合（手牌と副露）",
-#     "discard_red": "家ごとの捨て牌が赤い5かどうか（捨て牌と同じ順）"
+#     "discard_red": "家ごとの捨て牌が赤い5かどうか（捨て牌と同じ順）",
+#     "rules": "この局のルールの設定（赤い5、喰いタン）。局の途中では変えない"
 #   },
 #   "補足": ["状態は不変のため、行動の適用は新しい値を返す"]
 # }
@@ -78,19 +80,20 @@ class RoundState:
     rinshan_pos: int = 0
     reds: tuple[frozenset, ...] = (frozenset(),) * SEAT_COUNT
     discard_red: tuple[tuple[bool, ...], ...] = ((),) * SEAT_COUNT
+    rules: RuleSet = DEFAULT_RULES
 
 
 # JSON-like comment
 # {
 #   "責務": { "start_round": "シードから配牌済みの局の初期状態を作る" },
 #   "処理": ["牌山を作る", "各家に13枚ずつ配る", "手番を親（0番）にする", "嶺上牌の位置を王牌の先頭にする"],
-#   "引数": { "seed": "牌山を作るシード" },
+#   "引数": { "seed": "牌山を作るシード", "rules": "この局のルールの設定（既定は雀魂の段位戦）" },
 #   "戻り値": { "state": "配牌直後の局の状態" },
 #   "補足": ["親は最初のツモで14枚目を引く"]
 # }
-def start_round(seed: int) -> RoundState:
-    # 牌山を作り、先頭から13枚ずつ配る
-    wall = build_wall(seed)
+def start_round(seed: int, rules: RuleSet = DEFAULT_RULES) -> RoundState:
+    # 牌山を作り（赤い5の設定に従う）、先頭から13枚ずつ配る
+    wall = build_wall(seed, rules.red_fives)
     hands = tuple(
         tuple(sorted(tile_kind(tile) for tile in wall[seat * HAND_SIZE:(seat + 1) * HAND_SIZE]))
         for seat in range(SEAT_COUNT)
@@ -108,6 +111,7 @@ def start_round(seed: int) -> RoundState:
         draw_pos=HAND_SIZE * SEAT_COUNT,
         rinshan_pos=len(wall) - DEAD_WALL_SIZE,
         reds=reds,
+        rules=rules,
     )
 
 
@@ -281,6 +285,7 @@ def _resolve(state: RoundState, discarder: int, kind: int):
         seats, blocked = ron_check(
             counts_all, state.discards, state.riichi, state.passed, state.wall,
             discarder, kind, state.melds, state.kans, red_counts, state.discard_red[discarder][-1],
+            open_tanyao=state.rules.open_tanyao,
         )
         # フリテンで見逃した家は、同巡（立直中は局の終わり）までロンできない
         passed = list(state.passed)
@@ -395,7 +400,7 @@ def ron_score(state: RoundState, seat: int):
     kind = state.discards[discarder][-1]
     return ron_points(
         _counts(state.hands[seat]), seat, kind, state.wall, state.riichi[seat], state.melds[seat], state.kans,
-        len(state.reds[seat]), state.discard_red[discarder][-1],
+        len(state.reds[seat]), state.discard_red[discarder][-1], open_tanyao=state.rules.open_tanyao,
     )
 
 
@@ -409,7 +414,7 @@ def _tsumo_context(state: RoundState, counts: list[int]):
     riichi = state.riichi[state.turn]
     dora = count_dora(full_counts(counts, state.melds[state.turn]), state.wall, riichi, state.kans)
     dora += len(state.reds[state.turn])
-    return tsumo_context(state.turn, riichi=riichi, dora=dora)
+    return tsumo_context(state.turn, riichi=riichi, dora=dora, open_tanyao=state.rules.open_tanyao)
 
 
 # JSON-like comment

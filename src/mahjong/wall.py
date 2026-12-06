@@ -48,15 +48,19 @@ def is_red_tile(tile: int) -> bool:
 # {
 #   "責務": { "build_wall": "同じ種類4枚ずつの136枚を、シードに従って並べ替えた牌山を作る" },
 #   "処理": ["34種類を4枚ずつ並べる", "対局専用の乱数生成器をシードで作る", "乱数生成器で並べ替える"],
-#   "引数": { "seed": "並べ替えに使う整数のシード" },
+#   "引数": {
+#     "seed": "並べ替えに使う整数のシード",
+#     "red_fives": "真なら5m・5p・5sの1枚目を赤い5にする（偽なら赤い牌を作らない）"
+#   },
 #   "戻り値": { "wall": "牌の番号の列。0〜33は種類、34〜36は赤い5（5m・5p・5s）。先頭から順に引く" },
 #   "副作用": { "乱数生成器": "引数のシードから新しく作るため、共有の状態は変えない" },
 #   "補足": ["各種類の4枚のうち1枚を赤い5にする（5m・5p・5s のみ）。赤い5は種類としては通常の5と同じ"]
 # }
-def build_wall(seed: int) -> tuple[int, ...]:
+def build_wall(seed: int, red_fives: bool = True) -> tuple[int, ...]:
     # 同じ種類を4枚ずつ並べ、5m・5p・5s の1枚目を赤い5にする
     tiles = [kind for kind in range(KIND_COUNT) for _ in range(COPIES_PER_KIND)]
-    for index, kind in enumerate(RED_FIVE_KINDS):
+    # 赤い5を使わない設定なら、赤い牌は作らない
+    for index, kind in enumerate(RED_FIVE_KINDS if red_fives else ()):
         tiles[tiles.index(kind)] = RED_TILE_BASE + index
     # 対局ごとの乱数生成器で、共有の乱数に頼らず並べ替える
     rng = random.Random(seed)
