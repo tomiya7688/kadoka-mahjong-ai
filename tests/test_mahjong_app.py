@@ -85,11 +85,57 @@ def test_unknown_event_is_rejected():
         decide_from_events([{"type": "no_such_event"}])
 
 
-def test_tcp_and_http_refuse_non_loopback_hosts():
+def test_tcp_refuses_non_loopback_hosts():
     with pytest.raises(ValueError):
         make_tcp_server("0.0.0.0", 0)
+
+
+def test_http_refuses_non_loopback_without_token():
     with pytest.raises(ValueError):
         make_http_server("0.0.0.0", 0)
+
+
+def _serve_http(policy=None, token=None, timeout=2.0):
+    server = make_http_server("127.0.0.1", 0, policy=policy, token=token, timeout=timeout)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server
+
+
+def test_http_token_is_required_when_set():
+    server = _serve_http(token="secret-token")
+    host, port = server.server_address
+    try:
+        conn = http.client.HTTPConnection(host, port, timeout=5)
+        conn.request("GET", "/v1/health")
+        assert conn.getresponse().status == 401
+        conn = http.client.HTTPConnection(host, port, timeout=5)
+        conn.request("GET", "/v1/health", headers={"Authorization": "Bearer wrong"})
+        assert conn.getresponse().status == 401
+        conn = http.client.HTTPConnection(host, port, timeout=5)
+        conn.request("GET", "/v1/health", headers={"Authorization": "Bearer secret-token"})
+        assert conn.getresponse().status == 200
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_http_returns_504_when_the_ai_is_too_slow():
+    import time
+
+    def slow_policy(counts, fixed_melds):
+        time.sleep(1.0)
+        return 0
+
+    server = _serve_http(policy=slow_policy, timeout=0.1)
+    host, port = server.server_address
+    try:
+        conn = http.client.HTTPConnection(host, port, timeout=5)
+        conn.request("POST", "/v1/decide", body=json.dumps({"events": EVENTS[:3]}))
+        assert conn.getresponse().status == 504
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def _stdio_replies() -> list[dict]:

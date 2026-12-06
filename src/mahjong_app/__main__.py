@@ -7,7 +7,9 @@
 """
 
 import argparse
+import logging
 import sys
+from pathlib import Path
 
 from mahjong_app.serve import make_http_server, make_tcp_server, serve_stdio
 
@@ -26,15 +28,21 @@ def main(argv=None) -> int:
     group = serve.add_mutually_exclusive_group(required=True)
     group.add_argument("--stdio", action="store_true", help="MJAI の標準入出力")
     group.add_argument("--tcp", metavar="HOST:PORT", help="MJAI の TCP（ループバックだけ）")
-    group.add_argument("--http", metavar="HOST:PORT", help="HTTP の JSON API（ループバックだけ）")
+    group.add_argument("--http", metavar="HOST:PORT", help="HTTP の JSON API")
+    serve.add_argument("--token-file", metavar="FILE", help="HTTP の認証トークンを書いたファイル（外部に開くとき必須）")
     args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(asctime)s %(message)s")
 
     if args.stdio:
         serve_stdio(sys.stdin, sys.stdout)
         return 0
     host, _, port_text = (args.tcp or args.http).rpartition(":")
-    make = make_tcp_server if args.tcp else make_http_server
-    server = make(host or "127.0.0.1", int(port_text))
+    host = host or "127.0.0.1"
+    if args.tcp:
+        server = make_tcp_server(host, int(port_text))
+    else:
+        token = Path(args.token_file).read_text(encoding="utf-8").strip() if args.token_file else None
+        server = make_http_server(host, int(port_text), token=token)
     print(f"listening on {server.server_address[0]}:{server.server_address[1]}", file=sys.stderr)
     try:
         server.serve_forever()

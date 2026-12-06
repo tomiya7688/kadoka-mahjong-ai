@@ -111,9 +111,11 @@ sequenceDiagram
 
 ## 実装の状態（この版）
 
-- 実装済み: `python -m mahjong_app serve --stdio`、`--tcp`、`--http`（[src/mahjong_app/serve.py](../../src/mahjong_app/serve.py)）。応答は最小の AI（[src/mahjong_app/mjai_bot.py](../../src/mahjong_app/mjai_bot.py)）で、打牌だけを返す（鳴き・立直はしない）。
+- 実装済み: `python -m mahjong_app serve --stdio`、`--tcp`（ループバックだけ）、`--http`（`--token-file` で認証。ループバック以外はトークンが必須）（[src/mahjong_app/serve.py](../../src/mahjong_app/serve.py)）。応答は最小の AI（[src/mahjong_app/mjai_bot.py](../../src/mahjong_app/mjai_bot.py)）で、打牌だけを返す（鳴き・立直はしない）。
+- HTTP の時間切れ: AI の応答が 2 秒を超えたら 504。要求ごとに、経路・結果を標準エラーへ記録する（個人情報は含めない）。
 - 差分検証: 同じイベントの列を、3経路で送り、同じ応答になることを [tests/test_mahjong_app.py](../../tests/test_mahjong_app.py) で確かめる。
-- 未実装（次の段階）: トークン認証（ループバック以外の待ち受けは、今は拒否する）、2 秒の時間切れ、要求ごとの記録（ログ）、AI の差し込み口（`ai_api.load_policy`）の利用。
+- 未実装（次の段階）: TCP のループバック以外の待ち受け（認証の方式を決めてから）、AI の差し込み口（`ai_api.load_policy`）の利用（現在の差し込み口は局の状態の形式で、MJAI の状態の形式と合わせる設計が要る）。
+- 仕様確認の保留: MJAI サーバー形式の HTTP と Botzone は、仕様のページをこの環境から取得できないため未実装。
 
 ## 関連資料
 

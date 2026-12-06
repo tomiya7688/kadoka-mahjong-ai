@@ -4,11 +4,12 @@
 設計: docs/features/ai-serving-api.md（ADR-0019）
 """
 
+import concurrent.futures
+import hmac
 import ipaddress
 import json
-import socket
+import logging
 import socketserver
-import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Iterable, TextIO
 
@@ -18,6 +19,10 @@ from mahjong_app.mjai_bot import MjaiBot
 API_VERSION = 1
 # 応答の既定の行動（何もしないこと）
 NONE_REPLY = {"type": "none"}
+# AI の応答の既定の制限時間（秒）。超えたら、その要求を 504 で拒否する
+DEFAULT_TIMEOUT_SECONDS = 2.0
+# 要求ごとの記録の出力先（標準エラー）。個人情報は記録しない
+logger = logging.getLogger("mahjong_app.serve")
 
 
 # JSON-like comment
@@ -166,15 +171,26 @@ def decide_from_events(events: list, policy=None) -> dict:
 #     "GET /v1/health は、生きていることと版を返す",
 #     "GET /openapi.json は OpenAPI の定義を返す",
 #     "POST /v1/decide は、events を先頭から処理し、最後の応答を {\"action\": 行動} で返す",
-#     "ループバック以外の待ち受けは拒否する（認証は次の段階で追加する）"
+#     "token があれば、Authorization: Bearer の一致を全要求で確かめる（一致しなければ 401）",
+#     "AI の応答が timeout 秒を超えたら 504 を返す",
+#     "要求ごとに、経路・結果・時間を記録する（個人情報は含めない）"
 #   ],
-#   "引数": { "host": "待ち受けの IP アドレス", "port": "待ち受けのポート（0 なら空いたポート）", "policy": "打牌を選ぶ関数" },
+#   "引数": {
+#     "host": "待ち受けの IP アドレス",
+#     "port": "待ち受けのポート（0 なら空いたポート）",
+#     "policy": "打牌を選ぶ関数",
+#     "token": "認証のトークン（ループバック以外で待ち受けるときは必須）",
+#     "timeout": "AI の応答の制限時間（秒）"
+#   },
 #   "戻り値": { "server": "待ち受けの HTTP サーバー（serve_forever で動かす）" },
-#   "エラー": { "ValueError": "ループバック以外の待ち受け" }
+#   "エラー": { "ValueError": "ループバック以外で、トークンがない" }
 # }
-def make_http_server(host: str, port: int, policy=None):
-    if not is_loopback(host):
-        raise ValueError("HTTP はループバック（127.0.0.1 など）だけで待ち受けます")
+def make_http_server(host: str, port: int, policy=None, token: str | None = None,
+                     timeout: float = DEFAULT_TIMEOUT_SECONDS):
+    if not is_loopback(host) and not token:
+        raise ValueError("ループバック以外で待ち受けるには、トークン（--token-file）が必要です")
+    # 時間切れの判定に使う。AI が固まっても、要求を返せるようにする
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=4)
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, status: int, body: dict) -> None:
@@ -184,8 +200,19 @@ def make_http_server(host: str, port: int, policy=None):
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
+            logger.info("%s %s %s", self.command, self.path, status)
+
+        def _authorized(self) -> bool:
+            if not token:
+                return True
+            given = self.headers.get("Authorization", "")
+            expected = f"Bearer {token}"
+            return hmac.compare_digest(given.encode("utf-8"), expected.encode("utf-8"))
 
         def do_GET(self) -> None:
+            if not self._authorized():
+                self._send(401, {"error": "認証が必要です"})
+                return
             if self.path == f"/v{API_VERSION}/health":
                 self._send(200, {"ok": True, "version": API_VERSION, "ai": "mjai-min-shanten"})
             elif self.path == "/openapi.json":
@@ -194,6 +221,9 @@ def make_http_server(host: str, port: int, policy=None):
                 self._send(404, {"error": "見つからない"})
 
         def do_POST(self) -> None:
+            if not self._authorized():
+                self._send(401, {"error": "認証が必要です"})
+                return
             if self.path != f"/v{API_VERSION}/decide":
                 self._send(404, {"error": "見つからない"})
                 return
@@ -203,13 +233,18 @@ def make_http_server(host: str, port: int, policy=None):
                 events = body["events"]
                 if not isinstance(events, list):
                     raise ValueError("events は配列にする")
-                reply = decide_from_events(events, policy)
+                future = executor.submit(decide_from_events, events, policy)
+                reply = future.result(timeout=timeout)
+            except concurrent.futures.TimeoutError:
+                self._send(504, {"error": "AI の応答が時間切れです"})
+                return
             except (ValueError, KeyError, TypeError) as error:
                 self._send(400, {"error": str(error)})
                 return
             self._send(200, {"action": reply})
 
-        def log_message(self, format, *args) -> None:  # 標準の標準エラーへの記録を止める（ログは次の段階で追加）
+        def log_message(self, format, *args) -> None:
+            # 標準の記録は使わず、_send の中で要求ごとに記録する
             return
 
     server = ThreadingHTTPServer((host, port), Handler)
