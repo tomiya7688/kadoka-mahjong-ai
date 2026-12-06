@@ -11,6 +11,8 @@ jobs:
     env:
       # X11 が使えなければ飛ばさず失敗させる（入力の検証を黙って省かないため）
       MAHJONG_REQUIRE_X11: "1"
+      # 設定の窓（tkinter）も必ず確かめる（tkinter が無ければ飛ばさず失敗にする）
+      MAHJONG_REQUIRE_GUI: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -10,7 +10,7 @@
 - 状態: Linux（X11）、Windows、macOS は実装済み（CI の結果は下の「検証」を参照）。Wayland は未実装。
 - 最終確認日: 2026-12-04
 - 親ページ: [設計書の目次](../README.md)
-- 関連機能・ADR: [操作の設定](operation.md)、[ADR-0009](../decisions/0009-operation-input-method.md)、[ADR-0010](../decisions/0010-settings-ui-method.md)
+- 関連機能・ADR: [操作の設定](operation.md)、[ADR-0009](../decisions/0009-operation-input-method.md)、[ADR-0011](../decisions/0011-settings-native-window.md)
 
 ## 方式
 
@@ -73,16 +73,13 @@ CI は、Linux（Xvfb）、Windows、macOS のランナーで入力を確かめ�
 
 結果は、確かめた OS、画面の大きさ、設定の内容と合わせて記録する。失敗したら、その手順の番号と、表示された内容を残す。
 
-## 設定の画面（設計）
+## 設定の窓
 
-- 方式: [ADR-0010](../decisions/0010-settings-ui-method.md)。127.0.0.1 だけで待つ、標準ライブラリのローカルのウェブ画面。
-- 安全の要件（実装の前に、テストで確かめる）:
-  - 待ち受けは 127.0.0.1 だけ。外部のアドレスからは届かない。
-  - 起動のたびに、推測できない合言葉を作り、URL に含める。合言葉が無い、または違う要求は拒否する。
-  - 保存は、届いた値を `settings_from_dict` で検査してから、設定ファイルへ書く。誤りの値は保存しない。
-- 画面の内容: 緊急停止の組み合わせ（文字列）、確認モードの真偽、確認の単位。保存後に、保存された内容を表示する。
-- 実装: `settings_web.py`。上の安全の要件を、テストで確かめる（`tests/test_operation_settings_web.py`、127.0.0.1 の一時ポートに実際の HTTP を送る）。
-- 未実装: 設定画面を起動する入口（利用者が URL を開く手順）。
+- 方式: [ADR-0011](../decisions/0011-settings-native-window.md)。tkinter のネイティブの窓（Python に標準で付く）。
+- 構成: 入力の検査と保存は `settings_gui.py` の関数（`build_settings`、`save_settings`）に置き、窓はそれを呼ぶだけにする。
+- 窓の内容: 緊急停止の組み合わせ（文字列）、送る前に確認するかのチェックボックス、確認の単位。保存を押すと、結果（保存した、または保存しなかった理由）を窓の下に表示する。
+- テスト: 検査と保存は `tests/test_operation_settings_gui_logic.py`（tkinter なしで動く）。窓は `tests/test_operation_settings_window.py`（tkinter と画面が要る。CI の Linux では `MAHJONG_REQUIRE_GUI=1` で必須）。
+- 未実装: 窓を開く入口（コマンド）。実機（利用者の環境）での確認。
 
 ## 未解決事項
 

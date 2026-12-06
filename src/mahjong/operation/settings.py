@@ -12,6 +12,7 @@
 """
 
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -97,3 +98,32 @@ def load_settings(path: Path | None) -> OperationSettings:
     if not isinstance(data, dict):
         raise ValueError("設定ファイルの中身は、項目の辞書（JSON のオブジェクト）にする")
     return settings_from_dict(data)
+
+
+# JSON-like comment
+# {
+#   "責務": { "settings_to_json_dict": "設定を、設定ファイルに書く辞書に変える" },
+#   "引数": { "settings": "検査済みの設定" },
+#   "戻り値": { "data": "設定ファイルの項目の辞書" }
+# }
+def settings_to_json_dict(settings: OperationSettings) -> dict:
+    return {
+        "emergency_hotkey": "+".join(settings.emergency_hotkey),
+        "confirm": settings.confirm,
+        "confirm_batch": settings.confirm_batch,
+    }
+
+
+# JSON-like comment
+# {
+#   "責務": { "save_settings_file": "設定を一時ファイルに書いてから、保存先へ置き換える（途中で壊れたファイルを残さない）" },
+#   "引数": { "path": "保存先の設定ファイル", "settings": "検査済みの設定" },
+#   "副作用": "保存先のファイルを置き換える",
+#   "エラー": { "OSError": "書き込みや置き換えに失敗した" }
+# }
+def save_settings_file(path: Path, settings: OperationSettings) -> None:
+    path = Path(path)
+    text = json.dumps(settings_to_json_dict(settings), ensure_ascii=False, indent=2) + "\n"
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
