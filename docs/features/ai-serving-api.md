@@ -17,7 +17,7 @@
   - HTTP の JSON API（1手ごとの要求と応答）。
   - 起動コマンドと、設定（待ち受け先、トークン、AI の指定）。
 - 対象外:
-  - 特定の対局サービス（オンライン麻雀など）への接続（[ADR-0004](../decisions/0004-perception-decision-action.md)）。
+  - 対局サービスへの接続（アダプタ）。これは [AIの接続先（API）](ai-connectors.md) で扱う（[ADR-0020](../decisions/0020-public-api-connectors.md)）。
   - 認識と操作（画面の読み取りと入力）。これは別の設計で扱う。
 
 ## 要件
