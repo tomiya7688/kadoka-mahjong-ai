@@ -3,7 +3,7 @@
 ## 要約
 
 - 目的: 対局のルールを、設定の値として選べるようにする。既定は雀魂の段位戦（[ADR-0007](../decisions/0007-jantama-ranked-rules.md)）。代表的なプリセットを3つ用意する。
-- 状態: 提案
+- 状態: 実装済み（設定の2項目とプリセット3つ）
 - 最終確認日: 2026-12-06
 - 親ページ: [設計書の目次](../README.md)
 - 関連機能・ADR: [対局エンジン](game-engine.md)、[採用ルール](rules.md)、[AIの差し込み口](ai-interface.md)、[ADR-0012](../decisions/0012-rule-presets.md)
@@ -57,7 +57,7 @@
 
 ### 読み込みと検査
 
-- 入口: `rules.py` の `preset(name)`（名前から設定を得る）と `rules_from_dict(data)`（項目の辞書から作る）。
+- 入口: `rules.py` の `preset(name)`（名前から設定を得る）と `rules_from_dict(data)`（項目の辞書から作る。`preset` の項目で基を選び、真偽の項目で上書きする）。
 - 検査: 未知の項目、真偽でない値、未知のプリセット名は `ValueError` にする。
 
 ### 候補（未実装・未決。実装したら設定項目を追加する）
@@ -103,5 +103,5 @@
 
 ## 関連資料
 
-- 実装とテスト: `src/mahjong/rules.py`（予定）、`src/mahjong/wall.py`、`src/mahjong/scoring.py`、`src/mahjong/open_hand.py`、テストは `tests/test_rules.py`（予定）
+- 実装とテスト: `src/mahjong/rules.py`、`src/mahjong/wall.py`（赤い5）、`src/mahjong/scoring.py` と `src/mahjong/open_hand.py`（喰いタン）、`src/mahjong/reference.py` と `src/mahjong/fast.py`（両経路への受け渡し）。テストは `tests/test_rules.py`
 - 関連機能・ADR: [対局エンジン](game-engine.md)、[採用ルール](rules.md)、[ADR-0007](../decisions/0007-jantama-ranked-rules.md)、[ADR-0012](../decisions/0012-rule-presets.md)

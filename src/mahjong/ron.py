@@ -55,7 +55,7 @@ def is_furiten(counts13, discards, melds=()) -> bool:
 #   "補足": ["見逃しの記録は、呼び出し元が状態に反映する（同巡は自分の打牌で解除、立直中は局の終わりまで）"]
 # }
 def ron_check(hands, discards, riichi, passed, wall, discarder: int, kind: int, melds=NO_MELDS, kans: int = 0,
-              red_counts=(0, 0, 0, 0), win_red: bool = False):
+              red_counts=(0, 0, 0, 0), win_red: bool = False, open_tanyao: bool = True):
     seats: list[int] = []
     blocked: list[int] = []
     for step in range(1, SEAT_COUNT):
@@ -67,7 +67,8 @@ def ron_check(hands, discards, riichi, passed, wall, discarder: int, kind: int, 
         counts[kind] += 1
         if not win_form(counts, seat_melds):
             continue
-        if ron_points(hand, seat, kind, wall, riichi[seat], seat_melds, kans, red_counts[seat], win_red) is None:
+        if ron_points(hand, seat, kind, wall, riichi[seat], seat_melds, kans, red_counts[seat], win_red,
+                      open_tanyao=open_tanyao) is None:
             continue
         if passed[seat] or is_furiten(hand, discards[seat], seat_melds):
             blocked.append(seat)
@@ -104,13 +105,14 @@ def ron_candidates(hands, discards, riichi, wall, discarder: int, kind: int) -> 
 #     "kind": "和了牌（捨てられた牌）の種類",
 #     "wall": "牌山（136枚）",
 #     "riichi": "和了する家が立直をしていれば真",
-#     "melds": "和了する家の副露の列"
+#     "melds": "和了する家の副露の列",
+#     "open_tanyao": "喰いタンを役として認めるか（既定は認める）"
 #   },
 #   "戻り値": { "score": "点数の結果。役がなければ None" }
 # }
 def ron_points(counts13, seat: int, kind: int, wall, riichi: bool, melds=(), kans: int = 0,
-               reds: int = 0, win_red: bool = False) -> Score | None:
+               reds: int = 0, win_red: bool = False, open_tanyao: bool = True) -> Score | None:
     counts = list(counts13)
     counts[kind] += 1
     dora = count_dora(full_counts(counts, melds), wall, riichi, kans) + reds + (1 if win_red else 0)
-    return win_score(counts, melds, kind, ron_context(seat, riichi=riichi, dora=dora))
+    return win_score(counts, melds, kind, ron_context(seat, riichi=riichi, dora=dora, open_tanyao=open_tanyao))

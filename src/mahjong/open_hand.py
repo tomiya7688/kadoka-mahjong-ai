@@ -234,7 +234,8 @@ def _open_yaku_and_fu(pair, all_triplets, all_seqs, wait, triplet_fu, concealed_
 
     # 副露で成立する役（門前限定の役は付かない）
     yaku: list[tuple[str, int]] = []
-    if _is_tanyao(pair, all_triplets, all_seqs):
+    # 喰いタンを認めない設定なら、副露のある断么九は役にしない
+    if ctx.open_tanyao and _is_tanyao(pair, all_triplets, all_seqs):
         yaku.append(("断么九", 1))
     yaku.extend(_yakuhai(all_triplets, ctx))
     if _has_sanshoku(all_seqs):
