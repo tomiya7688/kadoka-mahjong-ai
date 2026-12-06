@@ -39,6 +39,7 @@
 | データ形式 | 色々な麻雀のデータ形式とMJAIの変換（コアはMJAIのみ。変換はアプリ側） | [データ形式](features/dataset-format.md) | 提案 | 2026-12-06 |
 | AIの提供（標準の接続方式） | 作ったAIを、MJAIの標準入出力・TCP、HTTPのJSON APIで使えるようにする | [AIの提供](features/ai-serving-api.md) | 提案 | 2026-12-06 |
 | AIの接続先（API） | 代表的なAPIを公開しているサービスへの接続（規約の確認を条件とする） | [AIの接続先](features/ai-connectors.md) | 提案 | 2026-12-06 |
+| Botzoneの和了と槓 | Botzone bot の8翻の和了と槓の、確認済みの仕様と未確認の点 | [Botzoneの和了と槓](features/botzone-fan-and-kan.md) | 調査中 | 2026-12-06 |
 
 ## 作業の進め方
 
