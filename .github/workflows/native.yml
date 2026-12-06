@@ -41,6 +41,8 @@ jobs:
         run: cargo test
       - name: maturin で Python の拡張を作って入れる
         working-directory: native
+        # Windows の既定のシェルはワイルドカードを展開しないため、bash で実行する
+        shell: bash
         run: |
           python -m pip install maturin "pytest>=8" numpy pillow
           python -m maturin build --release -F python,extension-module -o dist
