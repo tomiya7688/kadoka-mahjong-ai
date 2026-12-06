@@ -19,7 +19,8 @@ import pytest
 from mahjong_app.mjai_bot import parse_tile, tile_name
 from mahjong_app.serve import decide_from_events, make_http_server, make_tcp_server, serve_lines
 
-HAND_ME = ["1m", "2m", "3m", "4m", "5mr", "6m", "7m", "8m", "9m", "E", "E", "S", "S"]
+# 聴牌していない手（立直の判定が出ないように）。赤い5を含む
+HAND_ME = ["1m", "2m", "4m", "5mr", "7m", "9m", "1p", "3p", "5p", "7p", "9p", "E", "S"]
 
 # 自分（座席0）の対局の例。他家の手牌は伏せる（?）
 EVENTS = [
@@ -306,3 +307,47 @@ def test_bot_chis_only_from_the_left_seat():
     assert reply == {"type": "chi", "actor": 0, "target": 3, "pai": "7m", "consumed": ["5m", "6m"]}
     from_across = _start_with(CHI_HAND, [{"type": "dahai", "actor": 1, "pai": "7m", "tsumogiri": False}])
     assert decide_from_events(from_across) == {"type": "none"}
+
+
+def _start_with_hand(hand, extra):
+    tehais = [hand, ["?"] * 13, ["?"] * 13, ["?"] * 13]
+    return [
+        {"type": "start_game", "id": 0},
+        {"type": "start_kyoku", "bakaze": "E", "kyoku": 1, "honba": 0, "kyotaku": 0, "oya": 1,
+         "dora_marker": "1p", "scores": [25000] * 4, "tehais": tehais},
+    ] + extra
+
+
+# 2m3m4m 5m6m7m 3p4p5p 6s7s8s と 5s の単騎（聴牌）。断么九の役がある
+RIICHI_HAND = ["2m", "3m", "4m", "5m", "6m", "7m", "3p", "4p", "5p", "6s", "7s", "8s", "5s"]
+
+
+def test_bot_declares_riichi_when_tenpai_with_a_yaku_and_then_cuts_the_drawn_tile():
+    events = _start_with_hand(RIICHI_HAND, [{"type": "tsumo", "actor": 0, "pai": "E"}])
+    assert decide_from_events(events) == {"type": "reach", "actor": 0}
+    # サーバーの reach の通知に、摸切り（聴牌を保つ E）で応える
+    after_reach = events + [{"type": "reach", "actor": 0}]
+    assert decide_from_events(after_reach) == {"type": "dahai", "actor": 0, "pai": "E", "tsumogiri": True}
+    # 立直の後のツモは、必ず摸切り
+    after_accept = after_reach + [{"type": "dahai", "actor": 0, "pai": "E", "tsumogiri": True},
+                                  {"type": "reach_accepted", "actor": 0},
+                                  {"type": "tsumo", "actor": 0, "pai": "N"}]
+    assert decide_from_events(after_accept) == {"type": "dahai", "actor": 0, "pai": "N", "tsumogiri": True}
+
+
+def test_bot_does_not_declare_riichi_without_a_yaku():
+    # 役のない聴牌（1m 9m と字牌の単騎など）では、立直しない
+    no_yaku = ["1m", "2m", "3m", "7p", "8p", "9p", "1s", "1s", "1s", "9m", "9m", "P", "F"]
+    events = _start_with_hand(no_yaku, [{"type": "tsumo", "actor": 0, "pai": "C"}])
+    assert decide_from_events(events)["type"] != "reach"
+
+
+def test_bot_makes_a_concealed_kan_when_it_does_not_hurt_the_hand():
+    hand = ["1m", "1m", "1m", "1m", "2p", "3p", "4p", "5s", "6s", "7s", "E", "S", "W"]
+    events = _start_with_hand(hand, [{"type": "tsumo", "actor": 0, "pai": "9s"}])
+    reply = decide_from_events(events)
+    assert reply == {"type": "ankan", "actor": 0, "consumed": ["1m", "1m", "1m", "1m"]}
+    # 通知のあとは none。嶺上牌（ツモ）で打牌する
+    after_kan = events + [{"type": "ankan", "actor": 0, "consumed": ["1m", "1m", "1m", "1m"]},
+                         {"type": "tsumo", "actor": 0, "pai": "N"}]
+    assert decide_from_events(after_kan)["type"] == "dahai"
