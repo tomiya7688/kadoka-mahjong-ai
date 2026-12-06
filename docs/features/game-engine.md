@@ -4,7 +4,7 @@
 
 - 目的: 4人麻雀の局の進行を、規則どおりに状態として管理する対局エンジンを作る。
 - 性能の方針: 対戦（同じ局を大量に回す処理）を高速化する。対戦用の高速経路と、検証用の参照経路を分けて持つ（[ADR-0002](../decisions/0002-fast-battle-path.md)）。
-- ルール: 赤い5と喰いタンは設定（`RuleSet`）で選べる。両経路に同じ設定を渡す（[ルールの設定とプリセット](rule-presets.md)、[ADR-0012](../decisions/0012-rule-presets.md)）。ゲームコアは Python のままで、C++ のコードは無い。
+- ルール: 赤い5と喰いタンは設定（`RuleSet`）で選べる。両経路に同じ設定を渡す（[ルールの設定とプリセット](rule-presets.md)、[ADR-0012](../decisions/0012-rule-presets.md)）。対戦経路は Rust の核へ移している（[ネイティブ核の設計](native-core.md)、[ADR-0014](../decisions/0014-rust-native-core.md)）。
 - 状態: 提案
 - 最終確認日: 2026-12-03
 - 親ページ: [設計書の目次](../README.md)
