@@ -152,17 +152,18 @@ class MjaiBot:
             # 立直の宣言（サーバーの通知）。このあとの打牌は、聴牌を保つ牌にする
             self.riichi = True
             return self._discard(self._tenpai_discard())
-        elif kind == "dahai" and event.get("actor") not in (self.seat, None):
+        elif kind in ("dahai", "kakan") and event.get("actor") not in (self.seat, None):
+            # 他家の打牌（または加槓）でロンできるなら和了する（加槓へのロンは槍槓）
             if self._ron_win(event):
                 return {"type": "hora", "actor": self.seat, "target": event["actor"], "pai": event["pai"]}
-            call = None if self.riichi else self._choose_call(event)
+            call = None if self.riichi or kind == "kakan" else self._choose_call(event)
             if call is not None:
                 return call
-        elif kind in ("chi", "pon", "daiminkan") and event.get("actor") == self.seat:
+        elif kind in ("chi", "pon") and event.get("actor") == self.seat:
             # 自分の鳴き（サーバーが返した自分の鳴きの通知）。手牌を更新してから打牌する
             self._call(kind, event)
             return self._discard()
-        elif kind in ("ankan", "kakan") and event.get("actor") == self.seat:
+        elif kind in ("ankan", "kakan", "daiminkan") and event.get("actor") == self.seat:
             # 自分の槓の通知。このあと、サーバーが嶺上牌（ツモ）を送るので、打牌はそのときに返す
             self._call(kind, event)
             return {"type": "none"}
@@ -345,9 +346,10 @@ class MjaiBot:
 
     # JSON-like comment
     # {
-    #   "責務": { "_choose_call": "他家の打牌を、ポンまたはチーにするかを決める（手が向聴数で良くなるときだけ）" },
+    #   "責務": { "_choose_call": "他家の打牌を、ポン・チー・大明槓のどれにするかを決める" },
     #   "処理": [
-    #     "鳴ける形（ポン・チー）を列挙する。チーは上家の打牌だけに限る",
+    #     "鳴ける形（ポン・チー・大明槓）を列挙する。チーは上家の打牌だけに限る",
+    #     "大明槓は、嶺上牌を引く前の形で向聴数が悪くならないときだけ。ポン・チーは向聴数が良くなるときだけ",
     #     "鳴いた後の手で、打牌の後の最小の向聴数を求める",
     #     "今の向聴数より小さくなる鳴きのうち、最小のものを選ぶ",
     #     "選んだ鳴きの通知（消費牌つき）を返す。手牌はサーバーの通知を受けてから変える"
@@ -363,17 +365,24 @@ class MjaiBot:
         best = None
         for option in call_options(self.counts, kind):
             option_type, _ = option
-            if option_type == MELD_KAN or (option_type == MELD_CHI and discarder != left):
+            if option_type == MELD_CHI and discarder != left:
                 continue
             new_counts, new_melds = apply_call(self.counts, self.melds, option, kind)
-            after = min(discard_shanten(new_counts, len(new_melds)).values())
-            if after < current and (best is None or after < best[0]):
+            if option_type == MELD_KAN:
+                # 大明槓は、嶺上牌を引く前の形（10枚の型）で比べる。悪くならなければ鳴く
+                after = shanten(new_counts, len(new_melds))
+                ok = after <= current
+            else:
+                after = min(discard_shanten(new_counts, len(new_melds)).values())
+                ok = after < current
+            if ok and (best is None or after < best[0]):
                 best = (after, option)
         if best is None:
             return None
         _, (option_type, value) = best
         consumed = self._consumed_for_call(option_type, value, kind)
-        return {"type": "pon" if option_type == MELD_PON else "chi", "actor": self.seat, "target": discarder,
+        type_name = {MELD_PON: "pon", MELD_CHI: "chi", MELD_KAN: "daiminkan"}[option_type]
+        return {"type": type_name, "actor": self.seat, "target": discarder,
                 "pai": event["pai"], "consumed": consumed}
 
     # JSON-like comment
@@ -389,6 +398,8 @@ class MjaiBot:
     def _consumed_for_call(self, option_type: str, value: int, kind: int) -> list[str]:
         if option_type == MELD_PON:
             return self._names(kind, 2)
+        if option_type == MELD_KAN:
+            return self._names(kind, 3)
         names = []
         for k in (value, value + 1, value + 2):
             if k != kind:

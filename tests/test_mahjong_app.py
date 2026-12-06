@@ -351,3 +351,31 @@ def test_bot_makes_a_concealed_kan_when_it_does_not_hurt_the_hand():
     after_kan = events + [{"type": "ankan", "actor": 0, "consumed": ["1m", "1m", "1m", "1m"]},
                          {"type": "tsumo", "actor": 0, "pai": "N"}]
     assert decide_from_events(after_kan)["type"] == "dahai"
+
+
+# 6p を3枚（刻子）、C を3枚持つ手。他家の C で大明槓（または ポン）ができ、向聴数が悪くならない
+KAN_HAND = ["2m", "6m", "7m", "3p", "6p", "6p", "6p", "5s", "8s", "F", "C", "C", "C"]
+
+
+def test_bot_calls_a_daiminkan_or_pon_on_another_players_discard_when_it_does_not_hurt():
+    events = _start_with_hand(KAN_HAND, [{"type": "dahai", "actor": 1, "pai": "C", "tsumogiri": False}])
+    reply = decide_from_events(events)
+    assert reply["type"] in ("daiminkan", "pon")
+    assert reply["target"] == 1
+    assert reply["consumed"] == ["C", "C", "C"] if reply["type"] == "daiminkan" else ["C", "C"]
+
+
+def test_bot_completes_a_daiminkan_by_drawing_the_replacement_tile():
+    # 大明槓の通知（自分）には none。サーバーの嶺上牌（ツモ）で打牌する
+    kan = {"type": "daiminkan", "actor": 0, "target": 1, "pai": "C", "consumed": ["C", "C", "C"]}
+    events = _start_with_hand(KAN_HAND, [{"type": "dahai", "actor": 1, "pai": "C", "tsumogiri": False}, kan])
+    assert decide_from_events(events) == {"type": "none"}
+    replacement = events + [{"type": "tsumo", "actor": 0, "pai": "N"}]
+    assert decide_from_events(replacement)["type"] == "dahai"
+
+
+def test_bot_rons_on_another_players_added_kan_when_it_completes_the_hand():
+    # 5s の単騎（RIICHI_HAND）に、他家の加槓（5s）でロン（槍槓）する
+    kakan = {"type": "kakan", "actor": 1, "pai": "5s", "consumed": ["5s", "5s", "5s"]}
+    events = _start_with_hand(RIICHI_HAND, [kakan])
+    assert decide_from_events(events) == {"type": "hora", "actor": 0, "target": 1, "pai": "5s"}
