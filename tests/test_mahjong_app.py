@@ -379,3 +379,18 @@ def test_bot_rons_on_another_players_added_kan_when_it_completes_the_hand():
     kakan = {"type": "kakan", "actor": 1, "pai": "5s", "consumed": ["5s", "5s", "5s"]}
     events = _start_with_hand(RIICHI_HAND, [kakan])
     assert decide_from_events(events) == {"type": "hora", "actor": 0, "target": 1, "pai": "5s"}
+
+
+def test_dora_counts_the_indicator_successor_and_red_fives():
+    # 表示牌 4s の次は 5s。手牌の 5s（1枚）と、赤い 5m（1枚）で、ドラは 2 枚
+    from mahjong_app.mjai_bot import MjaiBot
+
+    hand = ["2m", "3m", "4m", "5mr", "6m", "7m", "3p", "4p", "5p", "6s", "7s", "8s", "5s"]
+    bot = MjaiBot()
+    bot.handle({"type": "start_game", "id": 0})
+    bot.handle({"type": "start_kyoku", "bakaze": "E", "kyoku": 1, "honba": 0, "kyotaku": 0, "oya": 1,
+                "dora_marker": "4s", "scores": [25000] * 4, "tehais": [hand, ["?"] * 13, ["?"] * 13, ["?"] * 13]})
+    assert bot._dora_total() == 2
+    # 新しいドラ表示牌（3m の次は 4m）が出ると、手牌の 4m の分だけ増える（4m は手牌に1枚）
+    bot.handle({"type": "dora", "dora_marker": "3m"})
+    assert bot._dora_total() == 3

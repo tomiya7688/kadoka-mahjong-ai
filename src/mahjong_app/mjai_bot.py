@@ -8,6 +8,7 @@ from dataclasses import replace
 
 from mahjong.hand import apply_call, apply_own_kan, call_options, own_kan_options, waits, win_form, win_score
 from mahjong.open_hand import MELD_ANKAN, MELD_CHI, MELD_KAN, MELD_PON
+from mahjong.dora import dora_of
 from mahjong.ron import is_furiten
 from mahjong.scoring import Context
 from mahjong.shanten import discard_shanten, shanten
@@ -110,6 +111,7 @@ class MjaiBot:
         self.melds: list[tuple[str, int]] = []
         self.forbidden: set[int] = set()
         self.riichi = False
+        self.dora_kinds: list[int] = []
         self.last_draw = None
         self.finished = False
         self.policy = policy
@@ -134,7 +136,10 @@ class MjaiBot:
         elif kind == "start_kyoku":
             self.oya = event["oya"]
             self.round_wind = WIND_NAMES.index(event["bakaze"])
+            self.dora_kinds = [parse_tile(event["dora_marker"])[0]]
             self._reset_hand(event["tehais"][self.seat])
+        elif kind == "dora":
+            self.dora_kinds.append(parse_tile(event["dora_marker"])[0])
         elif kind == "tsumo" and event.get("actor") == self.seat:
             self._add(event["pai"])
             self.last_draw = parse_tile(event["pai"])[0]
@@ -415,7 +420,31 @@ class MjaiBot:
     def _context(self, tsumo: bool) -> Context:
         seat_wind = (self.seat - self.oya) % SEAT_COUNT
         return Context(tsumo=tsumo, dealer=self.seat == self.oya, round_wind=self.round_wind,
-                       seat_wind=seat_wind)
+                       seat_wind=seat_wind, dora=self._dora_total())
+
+    # JSON-like comment
+    # {
+    #   "責務": { "_dora_total": "自分の手牌と副露にある、ドラと赤ドラの枚数を数える" },
+    #   "処理": [
+    #     "表示牌の次の牌をドラとして、手牌と副露の枚数を数える",
+    #     "手牌にある赤い5を、1枚ずつ数える"
+    #   ],
+    #   "戻り値": { "dora": "ドラの枚数（表ドラと赤ドラ）" },
+    #   "補足": ["副露にある赤い5は、副露の情報に含めていないため数えない（この版の制限）。裏ドラは数えない（立直の裏ドラ）"]
+    # }
+    def _dora_total(self) -> int:
+        full = list(self.counts)
+        for kind_type, kind in self.melds:
+            if kind_type == MELD_CHI:
+                for k in (kind, kind + 1, kind + 2):
+                    full[k] += 1
+            elif kind_type == MELD_PON:
+                full[kind] += 3
+            else:
+                # 大明槓・加槓・暗槓は4枚
+                full[kind] += 4
+        total = sum(full[dora_of(indicator)] for indicator in self.dora_kinds)
+        return total + sum(self.reds)
 
     # JSON-like comment
     # {
