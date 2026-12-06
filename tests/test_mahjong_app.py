@@ -165,7 +165,7 @@ def test_http_token_is_required_when_set():
 def test_http_returns_504_when_the_ai_is_too_slow():
     import time
 
-    def slow_policy(counts, fixed_melds):
+    def slow_policy(view):
         time.sleep(1.0)
         return 0
 
@@ -262,14 +262,14 @@ def test_user_policy_is_loaded_from_a_file_and_its_illegal_kind_is_rejected(tmp_
     from mahjong.ai_api import load_policy
 
     good = tmp_path / "good_ai.py"
-    good.write_text("def first_in_hand(counts, fixed):\n    return next(k for k, n in enumerate(counts) if n)\n",
+    good.write_text("def first_in_hand(view):\n    return next(k for k, n in enumerate(view.counts) if n)\n",
                     encoding="utf-8")
     policy = load_policy(f"{good}:first_in_hand")
     reply = decide_from_events(EVENTS[:3], policy)
     assert reply["type"] == "dahai"
 
     bad = tmp_path / "bad_ai.py"
-    bad.write_text("def never_held(counts, fixed):\n    return 0 if counts[0] == 0 else 33\n", encoding="utf-8")
+    bad.write_text("def never_held(view):\n    return 0 if view.counts[0] == 0 else 33\n", encoding="utf-8")
     with pytest.raises(ValueError):
         decide_from_events(EVENTS[:3], load_policy(f"{bad}:never_held"))
 
@@ -409,3 +409,32 @@ def test_red_five_in_a_meld_counts_as_dora():
     bot.handle({"type": "pon", "actor": 0, "target": 1, "pai": "5m", "consumed": ["5mr", "5m"]})
     assert bot.meld_reds == 1
     assert bot._dora_total() == 4
+
+
+def test_policy_receives_the_table_view_with_discards_dora_and_riichi():
+    from mahjong_app.mjai_bot import MjaiBot
+    from mahjong_app.table_view import TableView
+
+    seen = []
+
+    def record(view: TableView) -> int:
+        seen.append(view)
+        return next(k for k, n in enumerate(view.counts) if n)
+
+    bot = MjaiBot(policy=record)
+    bot.handle({"type": "start_game", "id": 0})
+    bot.handle({"type": "start_kyoku", "bakaze": "S", "kyoku": 2, "honba": 0, "kyotaku": 0, "oya": 2,
+                "dora_marker": "4m", "scores": [25000] * 4, "tehais": [HAND_ME, ["?"] * 13, ["?"] * 13, ["?"] * 13]})
+    bot.handle({"type": "dahai", "actor": 1, "pai": "9p", "tsumogiri": False})
+    bot.handle({"type": "reach_accepted", "actor": 1})
+    bot.handle({"type": "tsumo", "actor": 0, "pai": "P"})
+    view = seen[-1]
+    assert view.seat == 0
+    assert view.round_wind == 1
+    assert view.seat_wind == 2  # 親は座席2。座席0 の自風は (0 - 2) % 4 = 2（西）
+    # dora_kinds は表示牌の種類（4m は 3）。ドラは表示牌の次の牌
+    assert view.dora_kinds == (3,)
+    # 他家（座席1）の打牌 9p（種類 17）と、立直の受理
+    assert view.discards[1] == (17,)
+    assert view.riichi[1] is True
+    assert view.fixed_melds == 0

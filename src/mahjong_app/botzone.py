@@ -8,7 +8,7 @@ Botzone は、判定サーバーが要求（request）を1行ずつ送り、bot 
 
 import json
 
-from mahjong.shanten import discard_shanten
+from mahjong.shanten import discard_shanten, shanten
 
 # 牌の種類の数（34種）
 KIND_COUNT = 34
@@ -93,46 +93,173 @@ def parse_input(text: str) -> tuple[list[str], list[str]]:
 
 # JSON-like comment
 # {
-#   "責務": { "decide_response": "今の要求への応答を作る（過去の要求と応答から手牌を組み直し、打牌を選ぶ）" },
+#   "責務": { "decide_response": "今の要求への応答を作る（過去の要求と応答から手牌と副露を組み直し、打牌・鳴きを選ぶ）" },
 #   "処理": [
-#     "過去の要求を順に処理し、初期の手牌（1）と、ツモ（2）を手牌に加える",
-#     "過去の応答が PLAY なら、その牌を手牌から除く",
-#     "今の要求が 2（ツモ）なら、手牌から打牌を選んで PLAY を返す",
-#     "それ以外は PASS を返す（鳴きと和了はしない）"
+#     "過去の要求を順に処理し、初期の手牌（1）、ツモ（2）、他家の打牌・鳴きを手牌と副露に反映する",
+#     "過去の応答が PLAY・PENG・CHI なら、その打牌と消費牌を手牌から除く（鳴きは副露の数を増やす）",
+#     "今の要求が 2（ツモ）なら、向聴数が最小の打牌を選んで PLAY を返す",
+#     "今の要求が他家の PLAY なら、上家（左隣）の打牌にチー、他の家の打牌にポンをし、向聴数が良くなるときだけ鳴く",
+#     "それ以外は PASS を返す（槓と和了はしない）"
 #   ],
 #   "引数": { "requests": "要求の列（最後が今の要求）", "responses": "過去の応答の列" },
-#   "戻り値": { "response": "応答の1行（PLAY X または PASS）" },
-#   "エラー": { "ValueError": "要求の形式が不正、または手牌が矛盾する" }
+#   "戻り値": { "response": "応答の1行（PLAY X、PENG X、CHI 中の牌 X、または PASS）" },
+#   "エラー": { "ValueError": "要求の形式が不正、または手牌が矛盾する" },
+#   "補足": ["左隣は座席番号が1つ前の家（MJAI と同じ向き）と仮定する。Botzone の wiki は、チーは左隣の打牌だけと定めている"]
 # }
 def decide_response(requests: list[str], responses: list[str]) -> str:
-    counts = [0] * KIND_COUNT
+    state = _Table()
     for index, request in enumerate(requests):
+        is_current = index == len(requests) - 1
+        response = None if is_current else responses[index]
+        answer = state.apply(request, response, is_current)
+        if is_current:
+            return answer
+    return PASS
+
+
+# JSON-like comment
+# {
+#   "責務": { "_Table": "Botzone の1局の手牌と副露を、要求の順に組み立てる" },
+#   "フィールド": {
+#     "me": "自分の座席（最初の要求で決まる）",
+#     "counts": "門前の牌の種類ごとの枚数（長さ34）",
+#     "fixed": "副露の数",
+#     "last_discard": "直前の他家の打牌の種類（鳴きの判断に使う）"
+#   }
+# }
+class _Table:
+    def __init__(self):
+        self.me = 0
+        self.counts = [0] * KIND_COUNT
+        self.fixed = 0
+
+    # JSON-like comment
+    # {
+    #   "責務": { "apply": "1つの要求を反映し、今の要求なら応答を返す" },
+    #   "引数": {
+    #     "request": "要求の1行",
+    #     "response": "その要求への過去の応答（今の要求なら None）",
+    #     "is_current": "今の要求なら真"
+    #   },
+    #   "戻り値": { "answer": "今の要求への応答（今の要求でなければ None）" }
+    # }
+    def apply(self, request: str, response, is_current: bool):
         parts = request.split()
         if not parts:
             raise ValueError("空の要求があります")
         code = parts[0]
-        is_current = index == len(requests) - 1
+        if code == "0":
+            self.me = int(parts[1])
+            return PASS if is_current else None
         if code == "1":
             # 初期の手牌: 花牌の数の4つの後の13枚
             cards = parts[5:5 + INITIAL_HAND_SIZE]
             if len(cards) != INITIAL_HAND_SIZE:
                 raise ValueError("初期の手牌の枚数が合わない")
             for name in cards:
-                counts[tile_kind_of(name)] += 1
-        elif code == "2":
-            kind = tile_kind_of(parts[1])
-            counts[kind] += 1
+                self.counts[tile_kind_of(name)] += 1
+            return PASS if is_current else None
+        if code == "2":
+            self.counts[tile_kind_of(parts[1])] += 1
+            if not is_current:
+                self._apply_own_response(response, None)
+                return None
+            if sum(self.counts) + 3 * self.fixed > INITIAL_HAND_SIZE + 1:
+                raise ValueError("手牌の枚数が多すぎる")
+            after = discard_shanten(self.counts, self.fixed)
+            kind = min(after, key=lambda k: (after[k], k))
+            return f"PLAY {tile_name_of(kind)}"
+        if code == "3" and len(parts) >= 4 and parts[2] == "PLAY" and int(parts[1]) != self.me:
+            claimed = tile_kind_of(parts[3])
             if is_current:
-                if sum(counts) > INITIAL_HAND_SIZE + 1:
-                    raise ValueError("手牌の枚数が多すぎる")
-                # 打牌: 向聴数が最も小さくなる牌を選ぶ（既定の方針）
-                after = discard_shanten(counts, 0)
-                kind = min(after, key=lambda k: (after[k], k))
-                return f"PLAY {tile_name_of(kind)}"
-        if not is_current and index < len(responses) and responses[index].startswith("PLAY "):
-            # 過去の打牌を手牌から除く
-            counts[tile_kind_of(responses[index].split()[1])] -= 1
-    return PASS
+                return self._claim_or_pass(int(parts[1]), claimed)
+            self._apply_own_response(response, claimed)
+            return None
+        if not is_current:
+            self._apply_own_response(response, None)
+            return None
+        return PASS
+
+    # JSON-like comment
+    # {
+    #   "責務": { "_apply_own_response": "過去の自分の応答（PLAY・PENG・CHI）を手牌と副露に反映する" },
+    #   "引数": {
+    #     "response": "自分の過去の応答（PASS なら何もしない）",
+    #     "claimed": "鳴いた対象の打牌の種類（PENG・CHI のときだけ。PLAY のときは None）"
+    #   },
+    #   "副作用": "手牌から打牌と消費牌を除き、鳴いたときは副露の数を増やす",
+    #   "補足": [
+    #     "PENG d は、直前の他家の打牌（claimed）を2枚使い、d を捨てる",
+    #     "CHI m d は、順子（中の牌 m）のうち claimed 以外の2枚を使い、d を捨てる"
+    #   ]
+    # }
+    def _apply_own_response(self, response, claimed) -> None:
+        if response is None or response == PASS:
+            return
+        parts = response.split()
+        if parts[0] == "PLAY":
+            self.counts[tile_kind_of(parts[1])] -= 1
+        elif parts[0] == "PENG":
+            self.counts[claimed] -= 2
+            self.counts[tile_kind_of(parts[1])] -= 1
+            self.fixed += 1
+        elif parts[0] == "CHI":
+            for kind in _sequence_of(tile_kind_of(parts[1])):
+                if kind != claimed:
+                    self.counts[kind] -= 1
+            self.counts[tile_kind_of(parts[2])] -= 1
+            self.fixed += 1
+
+    # JSON-like comment
+    # {
+    #   "責務": { "_claim_or_pass": "他家の打牌に、ポン・チーをするか決め、するなら鳴きと打牌の応答を返す" },
+    #   "処理": [
+    #     "ポンは同じ牌が2枚あるとき、チーは上家の打牌で順子が作れるとき",
+    #     "鳴いた後の、打牌の後の最小の向聴数を求め、今の向聴数より小さくなるものを選ぶ",
+    #     "鳴いた後に捨てる牌は、向聴数が最小の打牌"
+    #   ],
+    #   "引数": { "player": "打牌した家の番号", "kind": "打牌の種類" },
+    #   "戻り値": { "answer": "PENG 捨てる牌、CHI 中の牌 捨てる牌、または PASS" }
+    # }
+    def _claim_or_pass(self, player: int, kind: int) -> str:
+        left = (self.me - 1) % 4
+        current = shanten(self.counts, self.fixed)
+        best = None
+        if self.counts[kind] >= 2:
+            counts = list(self.counts)
+            counts[kind] -= 2
+            after = discard_shanten(counts, self.fixed + 1)
+            discard = min(after, key=lambda k: (after[k], k))
+            if after[discard] < current:
+                best = (after[discard], f"PENG {tile_name_of(discard)}")
+        if player == left:
+            for start in (kind - 2, kind - 1, kind):
+                if start < 0 or start // 9 != kind // 9 or start % 9 > 6:
+                    continue
+                others = [k for k in (start, start + 1, start + 2) if k != kind]
+                if not all(self.counts[k] > 0 for k in others):
+                    continue
+                counts = list(self.counts)
+                for k in others:
+                    counts[k] -= 1
+                after = discard_shanten(counts, self.fixed + 1)
+                discard = min(after, key=lambda k: (after[k], k))
+                if after[discard] < current and (best is None or after[discard] < best[0]):
+                    middle = start + 1
+                    best = (after[discard], f"CHI {tile_name_of(middle)} {tile_name_of(discard)}")
+        if best is None:
+            return PASS
+        return best[1]
+
+
+# JSON-like comment
+# {
+#   "責務": { "_sequence_of": "中の牌から、順子（同じ色の3枚）の牌の種類を求める" },
+#   "引数": { "middle": "順子の中の牌の種類" },
+#   "戻り値": { "kinds": "順子の3つの種類" }
+# }
+def _sequence_of(middle: int) -> tuple[int, int, int]:
+    return (middle - 1, middle, middle + 1)
 
 
 # JSON-like comment

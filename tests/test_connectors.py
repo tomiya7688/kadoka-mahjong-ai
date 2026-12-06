@@ -157,3 +157,42 @@ def test_mjai_server_rejects_a_wrong_token_with_an_error():
     finally:
         server.shutdown()
         server.server_close()
+
+
+# ---- Botzone の鳴き ----
+
+POON_HAND = ["W3", "W5", "B4", "B5", "B8", "B9", "B9", "T2", "T4", "F4", "F4", "J1", "J1"]
+CHOW_HAND = ["W2", "B1", "B1", "B3", "B3", "B5", "B9", "T4", "T5", "T5", "T7", "T8", "T9"]
+
+
+def _botzone_turn(hand, extra_requests, extra_responses):
+    # 自分の座席 0。初期の手牌、その後に要求（と応答）を並べる
+    requests = ["0 0 1 2", f"1 1 2 1 1 {' '.join(hand)}"] + extra_requests
+    responses = ["PASS", "PASS"] + extra_responses
+    return requests, responses
+
+
+def test_botzone_pongs_when_it_improves_the_hand():
+    # 座席2の F4 の打牌に、F4 を2枚使ってポンし、W3 を捨てる（向聴数が良くなる）
+    requests, responses = _botzone_turn(POON_HAND, ["3 2 PLAY F4"], [])
+    assert decide_response(requests, responses) == "PENG W3"
+
+
+def test_botzone_chows_only_from_the_left_seat():
+    # 上家（座席3）の T6 でチーできる。対面（座席1）の T6 では、チーしない
+    from_left = _botzone_turn(CHOW_HAND, ["3 3 PLAY T6"], [])
+    # 応答は CHI 中の牌 捨てる牌（T4 T5 T6 の順子の中の牌 T5、捨てる W2）
+    assert decide_response(*from_left) == "CHI T5 W2"
+    from_across = _botzone_turn(CHOW_HAND, ["3 1 PLAY T6"], [])
+    assert decide_response(*from_across) == "PASS"
+
+
+def test_botzone_replays_its_own_pong_and_then_plays_from_the_right_hand():
+    # ポンの後、次のツモ（B2）に対して、手牌（F4 は使い切り、W3 は捨て済み）から打牌する
+    requests = ["0 0 1 2", f"1 1 2 1 1 {' '.join(POON_HAND)}", "3 2 PLAY F4", "3 0 PENG F4", "2 B2"]
+    responses = ["PASS", "PASS", "PENG W3", "PASS"]
+    answer = decide_response(requests, responses)
+    assert answer.startswith("PLAY ")
+    tile = answer.split()[1]
+    remaining = [t for t in POON_HAND if t not in ("F4", "F4", "W3")] + ["B2"]
+    assert tile in remaining

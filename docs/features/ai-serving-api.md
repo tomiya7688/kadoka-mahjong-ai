@@ -135,7 +135,7 @@ python -m mahjong_app serve --http 127.0.0.1:8080 --token-file token.txt --ai my
 python -m mahjong_app botzone < input.txt                 # Botzone の入出力で1手
 ```
 
-- `--ai` の関数: `def decide(counts, fixed_melds) -> int`。手牌の枚数の列（長さ34）と副露の数を受け取り、打牌の種類（0〜33）を返す。手牌にない牌を返すと、その要求を拒否する。
+- `--ai` の関数: `def decide(view) -> int`。`view` は `TableView`（[ADR-0021](../decisions/0021-table-view-policy-interface.md)）で、`counts`（自分の門前の牌の種類の枚数、長さ34）、`fixed_melds`、`dora_kinds`（表示牌の種類）、`discards`（全家の捨て牌の種類）、`riichi`（全家の立直）、`round_wind`、`seat_wind`、`seat` を持つ。打牌の種類（0〜33）を返す。手牌にない牌を返すと、その要求を拒否する。
 - 検証: `tests/test_mahjong_app.py`（3経路の差分）と `tests/test_mjai_fuzz.py`（ランダムな対局で、bot の応答が合法で手牌と一致することを確かめる。300局）。
 
 ## 関連資料

@@ -30,6 +30,7 @@
 | [0018](0018-converter-in-app-layer.md) | コアは MJAI 形式だけを扱い、他形式の変換はアプリ側で受け持つ | 採用 | 2026-12-06 |
 | [0019](0019-ai-serving-apis.md) | 作った AI は、標準の麻雀の接続方式（MJAI 形式の標準入出力・TCP、HTTP の JSON API）で使えるようにする | 提案 | 2026-12-06 |
 | [0020](0020-public-api-connectors.md) | 認識と操作は汎用の経路として常に用意し、API を公開しているサービスには API の経路を追加で用意する | 提案 | 2026-12-06 |
+| [0021](0021-table-view-policy-interface.md) | 提供の境界の差し込み口は、MJAI から作れる卓の状態（TableView）に統一する | 採用 | 2026-12-06 |
 
 ## 書き方
 

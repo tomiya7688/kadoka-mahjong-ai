@@ -12,6 +12,7 @@ from mahjong.dora import dora_of
 from mahjong.ron import is_furiten
 from mahjong.scoring import Context
 from mahjong.shanten import discard_shanten, shanten
+from mahjong_app.table_view import TableView
 
 # 牌の種類の数（34種）
 KIND_COUNT = 34
@@ -63,16 +64,13 @@ def tile_name(kind: int, red: bool = False) -> str:
 
 # JSON-like comment
 # {
-#   "責務": { "pick_discard": "手牌から、捨てた後の向聴数が最も小さい打牌の種類を選ぶ（既定の打牌の方針）" },
+#   "責務": { "pick_discard": "卓の状態から、捨てた後の向聴数が最も小さい打牌の種類を選ぶ（既定の打牌の方針）" },
 #   "処理": ["捨てた後の向聴数を、牌の種類ごとに求める", "向聴数が最小の種類を選ぶ（同じなら種類の小さい方）"],
-#   "引数": {
-#     "counts": "手牌の牌の種類ごとの枚数（長さ34、打牌の前の14枚）",
-#     "fixed_melds": "副露の数"
-#   },
+#   "引数": { "view": "1家の視点の卓の状態（TableView）" },
 #   "戻り値": { "kind": "打牌する牌の種類" }
 # }
-def pick_discard(counts: list[int], fixed_melds: int) -> int:
-    after = discard_shanten(counts, fixed_melds)
+def pick_discard(view: TableView) -> int:
+    after = discard_shanten(list(view.counts), view.fixed_melds)
     return min(after, key=lambda kind: (after[kind], kind))
 
 
@@ -112,6 +110,9 @@ class MjaiBot:
         self.forbidden: set[int] = set()
         self.riichi = False
         self.dora_kinds: list[int] = []
+        self.all_discards: list[list[int]] = [[], [], [], []]
+        self.table_riichi = [False, False, False, False]
+        self.round_wind_index = 0
         self.meld_reds = 0
         self.last_draw = None
         self.finished = False
@@ -132,12 +133,17 @@ class MjaiBot:
     # }
     def handle(self, event: dict) -> dict:
         kind = event.get("type")
+        if kind == "dahai" and event.get("actor") is not None:
+            # 全家の打牌を卓の状態に記録する（打牌の方針が使う）
+            self.all_discards[event["actor"]].append(parse_tile(event["pai"])[0])
         if kind == "start_game":
             self.seat = event["id"]
         elif kind == "start_kyoku":
             self.oya = event["oya"]
             self.round_wind = WIND_NAMES.index(event["bakaze"])
             self.dora_kinds = [parse_tile(event["dora_marker"])[0]]
+            self.all_discards = [[], [], [], []]
+            self.table_riichi = [False, False, False, False]
             self._reset_hand(event["tehais"][self.seat])
         elif kind == "dora":
             self.dora_kinds.append(parse_tile(event["dora_marker"])[0])
@@ -154,6 +160,8 @@ class MjaiBot:
             if own is not None:
                 return own
             return self._discard()
+        elif kind == "reach_accepted" and event.get("actor") is not None:
+            self.table_riichi[event["actor"]] = True
         elif kind == "reach" and event.get("actor") == self.seat:
             # 立直の宣言（サーバーの通知）。このあとの打牌は、聴牌を保つ牌にする
             self.riichi = True
@@ -420,6 +428,18 @@ class MjaiBot:
 
     # JSON-like comment
     # {
+    #   "責務": { "_table_view": "今の卓の状態を、打牌の方針に渡す形（TableView）にする" },
+    #   "戻り値": { "view": "1家の視点の卓の状態" }
+    # }
+    def _table_view(self) -> TableView:
+        seat_wind = (self.seat - self.oya) % SEAT_COUNT
+        return TableView(seat=self.seat, counts=tuple(self.counts), fixed_melds=len(self.melds),
+                         dora_kinds=tuple(self.dora_kinds),
+                         discards=tuple(tuple(d) for d in self.all_discards),
+                         riichi=tuple(self.table_riichi), round_wind=self.round_wind, seat_wind=seat_wind)
+
+    # JSON-like comment
+    # {
     #   "責務": { "_context": "和了の状況（親・自風・場風）から、点数計算の文脈を作る" },
     #   "引数": { "tsumo": "ツモ和了なら真" },
     #   "戻り値": { "context": "点数計算の文脈（立直・ドラなしの既定）" }
@@ -494,7 +514,7 @@ class MjaiBot:
             # 立直の後の摸切り、または聴牌を保つ打牌（呼び出し元が選んだ種類）
             kind = forced
         else:
-            kind = self.policy(self.counts, len(self.melds))
+            kind = self.policy(self._table_view())
         if not isinstance(kind, int) or not 0 <= kind < KIND_COUNT or self.counts[kind] == 0:
             raise ValueError(f"手牌にない打牌です: {kind!r}")
         if forced is None and kind in self.forbidden:
