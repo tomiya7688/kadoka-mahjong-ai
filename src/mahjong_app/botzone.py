@@ -10,7 +10,7 @@ import json
 
 from mahjong.shanten import discard_shanten, shanten
 from mahjong_app.fan_calculator import FanError, calculate_fan
-from mahjong_app.fan_tiles import PACK_TYPE_CHOW, PACK_TYPE_PUNG, WIN_FLAG_DISCARD, WIN_FLAG_SELF_DRAWN, make_pack
+from mahjong_app.fan_tiles import PACK_TYPE_CHOW, PACK_TYPE_KONG, PACK_TYPE_PUNG, WIN_FLAG_DISCARD, WIN_FLAG_SELF_DRAWN, make_pack
 
 # 牌の種類の数（34種）
 KIND_COUNT = 34
@@ -27,6 +27,8 @@ INITIAL_HAND_SIZE = 13
 PASS = "PASS"
 # 和了に必要な翻数（花牌を除く。審判の 8 + 花牌数 の 8 に当たる）
 MIN_FAN = 8
+# 山（牌墙）は座席ごとに 34 枚（136 枚を4等分。審判の既定）。残り枚数は、槓の条件の確認に使う
+WALL_PER_SEAT = 34
 
 
 # JSON-like comment
@@ -160,6 +162,8 @@ class _Table:
         self.packs = []
         self.quan = 0
         self.flowers = 0
+        # 各座席の山の残り枚数（審判は槓の前に、自分と次の座席の山が空でないことを求める）
+        self.wall = [0, 0, 0, 0]
 
     # JSON-like comment
     # {
@@ -187,11 +191,14 @@ class _Table:
                 raise ValueError("初期の手牌の枚数が合わない")
             # 初期の花牌の数は、先頭の4つのうち自分の座席の位置にある
             self.flowers = int(parts[1 + self.me])
+            # 初配牌は13枚と、引いた花牌の分だけ山から取られる
+            self.wall = [WALL_PER_SEAT - INITIAL_HAND_SIZE - int(parts[1 + seat]) for seat in range(4)]
             for name in cards:
                 self.counts[tile_kind_of(name)] += 1
             return PASS if is_current else None
         if code == "2":
             self.counts[tile_kind_of(parts[1])] += 1
+            self.wall[self.me] -= 1
             if not is_current:
                 self._apply_own_response(response, None)
                 return None
@@ -200,11 +207,26 @@ class _Table:
             # 自摸の和了なら、打牌せず和了する
             if self._is_win(tile_kind_of(parts[1]), self_drawn=True):
                 return "HU"
+            # 槓をした方が向聴数が悪くならないなら、槓をする
+            kong = self._own_kong_response(tile_kind_of(parts[1]))
+            if kong is not None:
+                return kong
             after = discard_shanten(self.counts, self.fixed)
             kind = min(after, key=lambda k: (after[k], k))
             return f"PLAY {tile_name_of(kind)}"
+        if code == "3" and len(parts) >= 3 and parts[2] == "DRAW":
+            # 他家の引き牌（山から1枚減る）
+            self.wall[int(parts[1])] -= 1
+            return PASS if is_current else None
+        if code == "3" and len(parts) >= 3 and parts[2] in ("GANG", "BUGANG"):
+            # 他家の槓。他家の補槓だけ、自分が和了（抢槓）できるか判定する
+            if is_current and parts[2] == "BUGANG" and int(parts[1]) != self.me \
+                    and self._is_win(tile_kind_of(parts[3]), self_drawn=False):
+                return "HU"
+            return PASS if is_current else None
         if code == "3" and len(parts) >= 4 and parts[2] == "BUHUA":
             # 花牌の通知。自分の花牌なら数える
+            self.wall[int(parts[1])] -= 1
             if int(parts[1]) == self.me:
                 self.flowers += 1
             return PASS if is_current else None
@@ -253,6 +275,17 @@ class _Table:
             self.counts[tile_kind_of(parts[2])] -= 1
             self.fixed += 1
             self.packs.append((PACK_TYPE_CHOW, tile_kind_of(parts[1])))
+        elif parts[0] == "GANG":
+            # 暗槓: 手牌の4枚を面子にする（引いた牌を含む）
+            kind = tile_kind_of(parts[1])
+            self.counts[kind] -= 4
+            self.fixed += 1
+            self.packs.append((PACK_TYPE_KONG, kind))
+        elif parts[0] == "BUGANG":
+            # 補槓: 既存のポンに手牌の1枚を加える
+            kind = tile_kind_of(parts[1])
+            self.counts[kind] -= 1
+            self.packs = [(PACK_TYPE_KONG, k) if (t, k) == (PACK_TYPE_PUNG, kind) else (t, k) for t, k in self.packs]
 
     # JSON-like comment
     # {
@@ -265,6 +298,38 @@ class _Table:
     #   "引数": { "player": "打牌した家の番号", "kind": "打牌の種類" },
     #   "戻り値": { "answer": "PENG 捨てる牌、CHI 中の牌 捨てる牌、または PASS" }
     # }
+    def _own_kong_response(self, drawn: int):
+        # JSON-like comment
+        # {
+        #   "責務": { "_own_kong_response": "引いた牌で、暗槓または補槓をするかを決め、応答を返す" },
+        #   "引数": { "drawn": "引いた牌の種類" },
+        #   "戻り値": { "response": "GANG 牌 か BUGANG 牌。槓しないなら None" },
+        #   "処理": [
+        #     "自分と次の座席の山が空なら槓しない（審判は WA にする）",
+        #     "引いた牌を除いた手牌の向聴数を基準にする",
+        #     "暗槓・補槓の後の手牌の向聴数が、基準より悪くならないときだけ槓する"
+        #   ],
+        #   "補足": [ "槓の後の嶺上牌は、後で『2 牌』の要求として届く" ]
+        # }
+        if self.wall[self.me] <= 0 or self.wall[(self.me + 1) % 4] <= 0:
+            return None
+        base_counts = list(self.counts)
+        base_counts[drawn] -= 1
+        base = shanten(base_counts, self.fixed)
+        for kind in range(KIND_COUNT):
+            if self.counts[kind] == 4:
+                after = list(self.counts)
+                after[kind] -= 4
+                if shanten(after, self.fixed + 1) <= base:
+                    return f"GANG {tile_name_of(kind)}"
+        for ptype, kind in self.packs:
+            if ptype == PACK_TYPE_PUNG and self.counts[kind] >= 1:
+                after = list(self.counts)
+                after[kind] -= 1
+                if shanten(after, self.fixed) <= base:
+                    return f"BUGANG {tile_name_of(kind)}"
+        return None
+
     def _is_win(self, kind: int, self_drawn: bool) -> bool:
         # JSON-like comment
         # {
