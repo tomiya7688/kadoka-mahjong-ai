@@ -1,0 +1,223 @@
+"""AIに渡す、1家の視点の状態（StateView）。
+
+公開情報だけを入れる（他家の手牌の牌の種類は入れない）。
+向聴数・有効牌・フリテンなどの計算結果も入れる（[AIの差し込み口](../../docs/features/ai-interface.md)）。
+行動は、打牌・ツモ和了・ロン和了・見送りの4種類。鳴き（ポン・チー・カン）と立直の宣言は、この版では含めない。
+"""
+
+from dataclasses import dataclass, field
+
+from mahjong.dora import indicator_kinds
+from mahjong.hand import meld_tile_kinds
+from mahjong.reference import SEAT_COUNT, RoundState, _counts, tsumo_score
+from mahjong.ron import ron_check
+from mahjong.shanten import discard_shanten, shanten, ukeire, waits
+from mahjong.tiles import KIND_COUNT
+from mahjong.wall import DEAD_WALL_SIZE
+
+# 同じ牌の枚数の上限（1種類は4枚）
+COPIES_PER_KIND = 4
+# 手牌の枚数（打牌の前の13枚の型。副露1つにつき3枚ずつ減る）の余り
+HAND_MOD_BEFORE_DRAW = 1
+HAND_MOD_AFTER_DRAW = 2
+
+
+@dataclass(frozen=True)
+class StateView:
+    # JSON-like comment
+    # {
+    #   "責務": { "StateView": "1家の視点の状態（公開情報と、向聴数・有効牌などの計算結果）を保持する" },
+    #   "フィールド": {
+    #     "seat": "自分の座席（0〜3）",
+    #     "turn": "今の手番の座席",
+    #     "dealer": "自分が親なら真",
+    #     "round_wind": "場風（0 東、1 南、2 西、3 北）",
+    #     "seat_wind": "自風（0 東、1 南、2 西、3 北）",
+    #     "own_hand": "自分の門前の牌の枚数（長さ34）",
+    #     "own_melds": "自分の副露の列（型と牌の種類の組）",
+    #     "discards": "各家の捨て牌の種類の列（捨てた順）",
+    #     "riichi": "各家の立直の状態",
+    #     "dora_indicators": "公開されているドラ表示牌の種類",
+    #     "visible": "見えている枚数（自分の手牌、全家の副露と捨て牌、ドラ表示牌）（長さ34）",
+    #     "remaining": "残りの枚数（4 から見えている枚数を引いた値、0未満にはしない）（長さ34）",
+    #     "wall_left": "山の残りの枚数（王牌を除く）",
+    #     "shanten": "自分の手牌の向聴数（0が聴牌、−1が和了形）",
+    #     "ukeire": "13枚の型のときの有効牌（種類と残り枚数の辞書の列）。14枚の型では空",
+    #     "discard_shanten": "14枚の型のとき、打牌の種類から捨てた後の向聴数への辞書。13枚の型では空",
+    #     "furiten": "自分がフリテンなら真（待ちの牌を自分が捨てている）",
+    #     "legal": "合法な行動の辞書の列"
+    #   },
+    #   "補足": ["他家の手牌は含めない。局の状態に依らず、同じ局の同じ視点なら同じ値になる"]
+    # }
+    seat: int
+    turn: int
+    dealer: bool
+    round_wind: int
+    seat_wind: int
+    own_hand: tuple
+    own_melds: tuple
+    discards: tuple
+    riichi: tuple
+    dora_indicators: tuple
+    visible: tuple
+    remaining: tuple
+    wall_left: int
+    shanten: int
+    ukeire: tuple = field(default=())
+    discard_shanten: dict = field(default_factory=dict)
+    furiten: bool = False
+    legal: tuple = field(default=())
+
+    # JSON-like comment
+    # {
+    #   "責務": { "to_dict": "状態ビューを、JSON にできる値だけの辞書にする" },
+    #   "処理": ["タプルを列にし、整数のキーを文字列にする", "辞書の値をそのまま入れる"],
+    #   "戻り値": { "data": "JSON にできる値だけの辞書" },
+    #   "補足": ["AI を別の言語で書く場合に、この辞書を JSON として渡せる"]
+    # }
+    def to_dict(self) -> dict:
+        return {
+            "seat": self.seat,
+            "turn": self.turn,
+            "dealer": self.dealer,
+            "round_wind": self.round_wind,
+            "seat_wind": self.seat_wind,
+            "own_hand": list(self.own_hand),
+            "own_melds": [list(meld) for meld in self.own_melds],
+            "discards": [list(discards) for discards in self.discards],
+            "riichi": list(self.riichi),
+            "dora_indicators": list(self.dora_indicators),
+            "visible": list(self.visible),
+            "remaining": list(self.remaining),
+            "wall_left": self.wall_left,
+            "shanten": self.shanten,
+            "ukeire": [dict(item) for item in self.ukeire],
+            "discard_shanten": {str(kind): value for kind, value in self.discard_shanten.items()},
+            "furiten": self.furiten,
+            "legal": [dict(action) for action in self.legal],
+        }
+
+
+# JSON-like comment
+# {
+#   "責務": { "_visible_counts": "見えている牌の枚数（長さ34）を数える" },
+#   "処理": [
+#     "自分の手牌の枚数を入れる",
+#     "全家の副露の牌を入れる（鳴いた牌は副露の形から求める）",
+#     "全家の捨て牌と、公開のドラ表示牌を入れる"
+#   ],
+#   "引数": { "state": "局の状態", "seat": "自分の座席", "dora": "公開されているドラ表示牌の種類" },
+#   "戻り値": { "visible": "見えている枚数（長さ34）" }
+# }
+def _visible_counts(state: RoundState, seat: int, dora: list[int]) -> list[int]:
+    visible = list(_counts(state.hands[seat]))
+    for owner in range(SEAT_COUNT):
+        for kind in meld_tile_kinds(state.melds[owner]):
+            visible[kind] += 1
+    for discards in state.discards:
+        for kind in discards:
+            visible[kind] += 1
+    for kind in dora:
+        visible[kind] += 1
+    return visible
+
+
+# JSON-like comment
+# {
+#   "責務": { "_legal_actions": "1家が、今の局の状態でできる行動（打牌・ツモ和了・ロン和了・見送り）を並べる" },
+#   "処理": [
+#     "局が終わっていれば、行動はない",
+#     "自分の手番なら、手牌の各種類の打牌と、ツモ和了（和了形なら）を並べる",
+#     "自分の手番でなければ、ロン和了（ロンできるなら）と見送りを並べる"
+#   ],
+#   "引数": {
+#     "state": "局の状態",
+#     "seat": "行動する家の座席",
+#     "discarder": "捨て牌に対するロンの窓なら、捨てた家の座席（None なら自分の手番）"
+#   },
+#   "戻り値": { "actions": "行動の辞書の列" }
+# }
+def _legal_actions(state: RoundState, seat: int, discarder: int | None) -> tuple:
+    if state.result is not None:
+        return ()
+    if discarder is None:
+        if state.turn != seat:
+            return ()
+        actions = [{"type": "discard", "kind": kind, "riichi": False} for kind in sorted(set(state.hands[seat]))]
+        if state.last_draw is not None and tsumo_score(state) is not None:
+            actions.append({"type": "tsumo"})
+        return tuple(actions)
+    # ロンの窓: 捨てられた牌で、この家がロンできるかを確かめる
+    kind = state.discards[discarder][-1]
+    counts_all = [_counts(hand) for hand in state.hands]
+    seats, _ = ron_check(
+        counts_all, state.discards, state.riichi, state.passed, state.wall,
+        discarder, kind, state.melds, state.kans,
+        tuple(len(reds) for reds in state.reds), state.discard_red[discarder][-1],
+        open_tanyao=state.rules.open_tanyao,
+    )
+    actions = [{"type": "ron"}] if seat in seats else []
+    actions.append({"type": "pass"})
+    return tuple(actions)
+
+
+# JSON-like comment
+# {
+#   "責務": { "build_view": "局の状態から、1家の視点の状態ビューを作る" },
+#   "処理": [
+#     "公開情報（捨て牌、副露、立直、ドラ表示牌、山の残り）を集める",
+#     "見えている枚数と残りの枚数を数える",
+#     "手牌の枚数で、13枚の型なら有効牌とフリテン、14枚の型なら打牌ごとの向聴数を求める",
+#     "合法な行動を並べる"
+#   ],
+#   "引数": {
+#     "state": "局の状態",
+#     "seat": "見る家の座席（0〜3）",
+#     "discarder": "捨て牌に対するロンの窓にするなら、捨てた家の座席（既定の None は自分の手番）"
+#   },
+#   "戻り値": { "view": "1家の視点の状態ビュー" },
+#   "補足": ["副露がある手は、副露の数を向聴数の計算に渡す"]
+# }
+def build_view(state: RoundState, seat: int, discarder: int | None = None) -> StateView:
+    indicators, _ = indicator_kinds(state.wall, state.kans)
+    own_hand = tuple(_counts(state.hands[seat]))
+    melds = state.melds[seat]
+    fixed = len(melds)
+    visible = _visible_counts(state, seat, indicators)
+    remaining = tuple(max(0, COPIES_PER_KIND - visible[kind]) for kind in range(KIND_COUNT))
+    live_end = len(state.wall) - DEAD_WALL_SIZE
+    count = sum(own_hand)
+
+    # 13枚の型（ツモの前）なら、有効牌とフリテンを求める
+    ukeire_items: tuple = ()
+    furiten = False
+    discard_map: dict = {}
+    if count % 3 == HAND_MOD_BEFORE_DRAW:
+        kinds = ukeire(own_hand, fixed)
+        ukeire_items = tuple({"kind": kind, "remaining": remaining[kind]} for kind in kinds if remaining[kind] > 0)
+        wait_kinds = set(waits(own_hand, fixed))
+        furiten = any(kind in wait_kinds for kind in state.discards[seat])
+    # 14枚の型（ツモの後）なら、打牌ごとの向聴数を求める
+    elif count % 3 == HAND_MOD_AFTER_DRAW:
+        discard_map = discard_shanten(own_hand, fixed)
+
+    return StateView(
+        seat=seat,
+        turn=state.turn,
+        dealer=seat == 0,
+        round_wind=0,
+        seat_wind=seat,
+        own_hand=own_hand,
+        own_melds=tuple((kind_type, kind) for kind_type, kind in melds),
+        discards=tuple(tuple(discards) for discards in state.discards),
+        riichi=tuple(state.riichi),
+        dora_indicators=tuple(indicators),
+        visible=tuple(visible),
+        remaining=remaining,
+        wall_left=max(0, live_end - state.draw_pos),
+        shanten=shanten(own_hand, fixed),
+        ukeire=ukeire_items,
+        discard_shanten=discard_map,
+        furiten=furiten,
+        legal=_legal_actions(state, seat, discarder),
+    )

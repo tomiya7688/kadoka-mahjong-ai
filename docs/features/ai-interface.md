@@ -3,7 +3,7 @@
 ## 要約
 
 - 目的: 利用者が、Python の関数1つで麻雀AIを書けるようにする。AIは、1家の視点の状態を受け取り、合法な行動を1つ返す。
-- 状態: 提案
+- 状態: 実装済み（状態ビュー、向聴数、AIの読み込みと検査、例のAI。局を最後まで回す仕組みは未実装）
 - 最終確認日: 2026-12-06
 - 親ページ: [設計書の目次](../README.md)
 - 関連機能・ADR: [ルールの設定とプリセット](rule-presets.md)、[操作の設定](operation.md)、[ADR-0013](../decisions/0013-ai-plugin-interface.md)、[ADR-0004](../decisions/0004-perception-decision-action.md)
@@ -150,6 +150,6 @@ sequenceDiagram
 
 ## 関連資料
 
-- 実装とテスト: `src/mahjong/shanten.py`（向聴数・有効牌・待ち。実装済み）、`src/mahjong/state_view.py`（予定）、`src/mahjong/ai_api.py`（予定）、`src/mahjong/sample_ai.py`（予定）。テストは `tests/test_shanten.py`（実装済み）、`tests/test_state_view.py`、`tests/test_ai_api.py`（予定）
+- 実装とテスト: `src/mahjong/shanten.py`（向聴数・有効牌・待ち。実装済み）、`src/mahjong/state_view.py`（状態ビュー。実装済み）、`src/mahjong/ai_api.py`（読み込みと検査。実装済み）、`src/mahjong/sample_ai.py`（例のAI。実装済み）。テストは `tests/test_shanten.py`、`tests/test_state_view.py`、`tests/test_ai_api.py`（いずれも実装済み）
 - 既存の関連: `src/mahjong/interface.py`（公開情報の観測と行動の JSON）、`src/mahjong/policy.py`（検証用の単純な方針）
 - 関連機能・ADR: [ルールの設定とプリセット](rule-presets.md)、[ADR-0013](../decisions/0013-ai-plugin-interface.md)
