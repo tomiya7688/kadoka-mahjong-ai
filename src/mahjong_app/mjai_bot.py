@@ -4,10 +4,11 @@
 設計: docs/features/ai-serving-api.md、docs/features/ai-connectors.md
 """
 
-from mahjong.hand import win_form, win_score
+from mahjong.hand import apply_call, call_options, win_form, win_score
+from mahjong.open_hand import MELD_CHI, MELD_KAN, MELD_PON
 from mahjong.ron import is_furiten
 from mahjong.scoring import Context
-from mahjong.shanten import discard_shanten
+from mahjong.shanten import discard_shanten, shanten
 
 # 牌の種類の数（34種）
 KIND_COUNT = 34
@@ -81,12 +82,14 @@ def pick_discard(counts: list[int], fixed_melds: int) -> int:
 #     "round_wind": "場風（0 東、1 南、2 西、3 北）",
 #     "counts": "自分の手牌の種類ごとの枚数（長さ34）",
 #     "reds": "自分の手牌にある赤い5の種類ごとの枚数（長さ34）",
+#     "melds": "自分の副露の列（型と番号の組。型は MELD_CHI・MELD_PON）",
+#     "forbidden": "鳴いた直後に捨てられない牌の種類（喰い替えの禁止）",
 #     "own_discards": "自分が捨てた牌の種類の列（フリテンの判定に使う）",
 #     "last_draw": "直前に自分がツモった牌の種類（摸切りの判定に使う）",
 #     "finished": "end_game を受け取ったら真",
 #     "policy": "打牌を選ぶ関数（手牌の枚数と副露の数を受け取り、打牌の種類を返す）"
 #   },
-#   "補足": ["鳴きをしないので、自分の副露は作らない（副露の数は 0 のまま）"],
+#   "補足": ["立直はしない。鳴きはポン・チーのみ（大明槓・暗槓・加槓はしない）。チーは上家（左隣）からだけ"],
 #   "副作用": "自分の手牌を更新する。接続（セッション）ごとに1つ作る"
 # }
 class MjaiBot:
@@ -97,6 +100,8 @@ class MjaiBot:
         self.counts = [0] * KIND_COUNT
         self.reds = [0] * KIND_COUNT
         self.own_discards: list[int] = []
+        self.melds: list[tuple[str, int]] = []
+        self.forbidden: set[int] = set()
         self.last_draw = None
         self.finished = False
         self.policy = policy
@@ -131,8 +136,11 @@ class MjaiBot:
         elif kind == "dahai" and event.get("actor") != self.seat and event.get("actor") is not None:
             if self._ron_win(event):
                 return {"type": "hora", "actor": self.seat, "target": event["actor"], "pai": event["pai"]}
+            call = self._choose_call(event)
+            if call is not None:
+                return call
         elif kind in ("chi", "pon", "daiminkan", "ankan", "kakan") and event.get("actor") == self.seat:
-            # 自分が鳴く（鳴きは行わないが、受け取ったら手牌を正しく保つ）
+            # 自分の鳴き（サーバーが返した自分の鳴きの通知）。手牌を更新してから打牌する
             self._call(kind, event)
             return self._discard()
         elif kind == "end_game":
@@ -152,6 +160,8 @@ class MjaiBot:
         self.counts = [0] * KIND_COUNT
         self.reds = [0] * KIND_COUNT
         self.own_discards = []
+        self.melds = []
+        self.forbidden = set()
         self.last_draw = None
         for name in tiles:
             self._add(name)
@@ -185,18 +195,89 @@ class MjaiBot:
 
     # JSON-like comment
     # {
-    #   "責務": { "_call": "自分の鳴き・槓のイベントで、手牌から消費牌を取り除く" },
-    #   "引数": { "kind": "イベントの型", "event": "そのイベント（辞書）" },
-    #   "副作用": "手牌から消費牌を取り除く（加槓は加えた牌を取り除く）",
-    #   "補足": ["自分は鳴かないので、この経路は他の経路（MJAI の再生など）のための安全策"]
+    #   "責務": { "_call": "自分の鳴きのイベントで、手牌から消費牌を取り除き、副露と喰い替えの禁止を更新する" },
+    #   "引数": { "kind": "イベントの型（chi・pon のみ鳴き。それ以外は加槓・暗槓・大明槓で、この版では扱わない）", "event": "そのイベント（辞書）" },
+    #   "副作用": "手牌から消費牌を取り除き、副露の列に加え、鳴いた牌と同じ種類を forbidden に入れる",
+    #   "エラー": { "ValueError": "鳴きの型が未対応、または手牌にない消費牌" }
     # }
     def _call(self, kind: str, event: dict) -> None:
         self.last_draw = None
-        if kind == "kakan":
-            self._remove(event["pai"])
-            return
+        if kind not in ("chi", "pon"):
+            raise ValueError(f"この版では、鳴き（{kind}）は扱いません")
         for name in event.get("consumed", []):
             self._remove(name)
+        called_kind, _ = parse_tile(event["pai"])
+        if kind == "pon":
+            self.melds.append((MELD_PON, called_kind))
+            self.forbidden = {called_kind}
+        else:
+            seq = [parse_tile(name)[0] for name in event["consumed"]] + [called_kind]
+            start = min(seq)
+            self.melds.append((MELD_CHI, start))
+            # 喰い替え: 鳴いた牌は捨てられない。端で鳴いたときは、順子を完成させる反対側の牌も捨てられない
+            self.forbidden = {called_kind}
+            if called_kind == start and start % 9 <= 5:
+                self.forbidden.add(start + 3)
+            if called_kind == start + 2 and start % 9 >= 1:
+                self.forbidden.add(start - 1)
+
+    # JSON-like comment
+    # {
+    #   "責務": { "_choose_call": "他家の打牌を、ポンまたはチーにするかを決める（手が向聴数で良くなるときだけ）" },
+    #   "処理": [
+    #     "鳴ける形（ポン・チー）を、チーは上家の打牌だけに限って列挙する",
+    #     "鳴いた後の手で、打牌の後の最小の向聴数を求める",
+    #     "今の向聴数より小さくなる鳴きのうち、最小のものを選ぶ",
+    #     "選んだ鳴きの通知（消費牌つき）を返す。手牌はサーバーの通知を受けてから変える"
+    #   ],
+    #   "引数": { "event": "他家の打牌のイベント（辞書）" },
+    #   "戻り値": { "reply": "鳴きの通知の辞書。鳴かないなら None" }
+    # }
+    def _choose_call(self, event: dict):
+        kind, _ = parse_tile(event["pai"])
+        discarder = event["actor"]
+        left = (self.seat - 1) % SEAT_COUNT
+        current = shanten(self.counts, len(self.melds))
+        best = None
+        for option in call_options(self.counts, kind):
+            option_type, _ = option
+            if option_type == MELD_KAN or (option_type == MELD_CHI and discarder != left):
+                continue
+            new_counts, new_melds = apply_call(self.counts, self.melds, option, kind)
+            after = min(discard_shanten(new_counts, len(new_melds)).values())
+            if after < current and (best is None or after < best[0]):
+                best = (after, option, new_counts)
+        if best is None:
+            return None
+        _, (option_type, value), _ = best
+        consumed = self._consumed_names(option_type, value, kind)
+        name = event["pai"]
+        return {"type": "pon" if option_type == MELD_PON else "chi", "actor": self.seat, "target": discarder,
+                "pai": name, "consumed": consumed}
+
+    # JSON-like comment
+    # {
+    #   "責務": { "_consumed_names": "鳴きに使う自分の手牌の牌の名前を、赤い5を優先して作る" },
+    #   "引数": {
+    #     "option_type": "鳴きの型（MELD_PON または MELD_CHI）",
+    #     "value": "チーなら順子の最小の種類、ポンなら牌の種類",
+    #     "kind": "鳴く対象の牌の種類"
+    #   },
+    #   "戻り値": { "names": "消費する自分の手牌の牌の名前の列" }
+    # }
+    def _consumed_names(self, option_type: str, value: int, kind: int) -> list[str]:
+        if option_type == MELD_PON:
+            needed = [kind, kind]
+        else:
+            needed = [k for k in (value, value + 1, value + 2) if k != kind]
+        # 赤い5は、同じ種類の中で1枚目から使う（同じ赤い牌を2回使わない）
+        reds_left = list(self.reds)
+        names = []
+        for k in needed:
+            red = reds_left[k] > 0
+            reds_left[k] -= 1 if red else 0
+            names.append(tile_name(k, red))
+        return names
 
     # JSON-like comment
     # {
@@ -215,9 +296,9 @@ class MjaiBot:
     #   "戻り値": { "win": "和了できるなら真" }
     # }
     def _tsumo_win(self) -> bool:
-        if self.last_draw is None or not win_form(self.counts, []):
+        if self.last_draw is None or not win_form(self.counts, self.melds):
             return False
-        return win_score(self.counts, [], self.last_draw, self._context(tsumo=True)) is not None
+        return win_score(self.counts, self.melds, self.last_draw, self._context(tsumo=True)) is not None
 
     # JSON-like comment
     # {
@@ -229,28 +310,35 @@ class MjaiBot:
         kind, _ = parse_tile(event["pai"])
         counts14 = list(self.counts)
         counts14[kind] += 1
-        if not win_form(counts14, []):
+        if not win_form(counts14, self.melds):
             return False
-        if is_furiten(self.counts, self.own_discards, ()):
+        if is_furiten(self.counts, self.own_discards, self.melds):
             return False
-        return win_score(counts14, [], kind, self._context(tsumo=False)) is not None
+        return win_score(counts14, self.melds, kind, self._context(tsumo=False)) is not None
 
     # JSON-like comment
     # {
     #   "責務": { "_discard": "手番の打牌を選び、手牌から取り除いて、打牌の行動を作る" },
     #   "処理": ["policy で打牌の種類を選ぶ", "その種類の牌を1枚、手牌から取り除く", "手牌に赤い5が残っていれば、通常の牌から先に捨てる"],
     #   "戻り値": { "action": "MJAI の打牌（tsumogiri は、直前のツモと同じ種類なら真）" },
-    #   "副作用": "手牌から打牌を取り除き、自分の捨て牌に加える",
+    #   "副作用": "手牌から打牌を取り除き、自分の捨て牌に加え、喰い替えの禁止を解く",
     #   "エラー": { "ValueError": "policy が手牌にない種類を返した" }
     # }
     def _discard(self) -> dict:
-        kind = self.policy(self.counts, 0)
+        kind = self.policy(self.counts, len(self.melds))
         if not isinstance(kind, int) or not 0 <= kind < KIND_COUNT or self.counts[kind] == 0:
             raise ValueError(f"手牌にない打牌です: {kind!r}")
+        if kind in self.forbidden:
+            # 喰い替えの禁止に当たるなら、禁止されていない牌から向聴数の最小を選ぶ（既定の方針）
+            allowed = [k for k in range(KIND_COUNT) if self.counts[k] and k not in self.forbidden]
+            if allowed:
+                after = discard_shanten(self.counts, len(self.melds))
+                kind = min(allowed, key=lambda k: (after[k], k))
         red = self.reds[kind] > 0 and self.counts[kind] == self.reds[kind]
         self._remove(tile_name(kind, red))
         tsumogiri = kind == self.last_draw
         self.last_draw = None
+        self.forbidden = set()
         self.own_discards.append(kind)
         return {"type": "dahai", "actor": self.seat, "pai": tile_name(kind, red), "tsumogiri": tsumogiri}
 

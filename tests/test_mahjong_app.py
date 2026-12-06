@@ -271,3 +271,38 @@ def test_user_policy_is_loaded_from_a_file_and_its_illegal_kind_is_rejected(tmp_
     bad.write_text("def never_held(counts, fixed):\n    return 0 if counts[0] == 0 else 33\n", encoding="utf-8")
     with pytest.raises(ValueError):
         decide_from_events(EVENTS[:3], load_policy(f"{bad}:never_held"))
+
+
+# 4m を2枚持つ手（4m で鳴くと向聴数が 3 から 2 になる。mahjong.shanten で確かめた形）
+PON_HAND = ["4m", "4m", "1p", "2p", "3p", "6s", "7s", "8s", "E", "W", "P", "9p", "5p"]
+# 5m 6m を持つ手（上家の 7m でチーすると向聴数が 4 から小さくなる。ポンはできない形）
+CHI_HAND = ["1m", "2m", "3m", "5m", "6m", "2p", "4p", "6p", "6s", "9s", "S", "W", "P"]
+
+
+def _start_with(hand, extra):
+    tehais = [hand, ["?"] * 13, ["?"] * 13, ["?"] * 13]
+    return [
+        {"type": "start_game", "id": 0},
+        {"type": "start_kyoku", "bakaze": "E", "kyoku": 1, "honba": 0, "kyotaku": 0, "oya": 1,
+         "dora_marker": "1p", "scores": [25000] * 4, "tehais": tehais},
+    ] + extra
+
+
+def test_bot_pons_when_it_improves_the_hand_and_then_discards_not_the_same_tile():
+    events = _start_with(PON_HAND, [{"type": "dahai", "actor": 1, "pai": "4m", "tsumogiri": False}])
+    reply = decide_from_events(events)
+    assert reply == {"type": "pon", "actor": 0, "target": 1, "pai": "4m", "consumed": ["4m", "4m"]}
+    # サーバーが自分の鳴きを返したあとは、打牌を返す。喰い替えで 4m は捨てない
+    echo = {"type": "pon", "actor": 0, "target": 1, "pai": "4m", "consumed": ["4m", "4m"]}
+    after = decide_from_events(events + [echo])
+    assert after["type"] == "dahai"
+    assert after["pai"] != "4m"
+
+
+def test_bot_chis_only_from_the_left_seat():
+    # 左（上家）は座席 3。上家の 7m ならチーできる。対面（座席 1）の 7m では、チーしない
+    from_left = _start_with(CHI_HAND, [{"type": "dahai", "actor": 3, "pai": "7m", "tsumogiri": False}])
+    reply = decide_from_events(from_left)
+    assert reply == {"type": "chi", "actor": 0, "target": 3, "pai": "7m", "consumed": ["5m", "6m"]}
+    from_across = _start_with(CHI_HAND, [{"type": "dahai", "actor": 1, "pai": "7m", "tsumogiri": False}])
+    assert decide_from_events(from_across) == {"type": "none"}
