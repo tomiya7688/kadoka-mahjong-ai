@@ -44,6 +44,7 @@
   - [ADR-0007: 採用ルールを雀魂の段位戦（四人麻雀）に合わせる](decisions/0007-jantama-ranked-rules.md)
   - [ADR-0008: 牌の認識は、まず分類器を第一候補とし、教示で育てる（暫定）](decisions/0008-recognition-method.md)
   - [ADR-0009: 操作は認識した牌の位置を基準にし、入力方法は実機で確かめる（暫定）](decisions/0009-operation-input-method.md)
+  - [ADR-0010: 操作の設定画面は、127.0.0.1 だけで待つローカルのウェブ画面にする（暫定）](decisions/0010-settings-ui-method.md)
 
 ## 未作成の文書（予定）
 
