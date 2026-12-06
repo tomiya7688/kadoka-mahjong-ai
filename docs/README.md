@@ -40,6 +40,10 @@
 | AIの提供（標準の接続方式） | 作ったAIを、MJAIの標準入出力・TCP、HTTPのJSON APIで使えるようにする | [AIの提供](features/ai-serving-api.md) | 提案 | 2026-12-06 |
 | AIの接続先（API） | 代表的なAPIを公開しているサービスへの接続（規約の確認を条件とする） | [AIの接続先](features/ai-connectors.md) | 提案 | 2026-12-06 |
 
+## 作業の進め方
+
+- [作業の単位の基準（1ターンの大きさ、報告の形）](process/work-unit.md)
+
 ## 判断記録
 
 - [ADR一覧](decisions/README.md)
