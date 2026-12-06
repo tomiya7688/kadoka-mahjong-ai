@@ -3,8 +3,8 @@
 同じシードからは、いつも同じ並びの牌山を作る。対局ごとに独立した乱数生成器を使う。
 """
 
-import random
 
+from mahjong.rng import SplitMix64
 from mahjong.tiles import KIND_COUNT
 
 # 1種類あたりの枚数
@@ -63,6 +63,9 @@ def build_wall(seed: int, red_fives: bool = True) -> tuple[int, ...]:
     for index, kind in enumerate(RED_FIVE_KINDS if red_fives else ()):
         tiles[tiles.index(kind)] = RED_TILE_BASE + index
     # 対局ごとの乱数生成器で、共有の乱数に頼らず並べ替える
-    rng = random.Random(seed)
-    rng.shuffle(tiles)
+    # 後ろから Fisher-Yates で並べ替える（Rust 側と同じ手順）
+    rng = SplitMix64(seed)
+    for index in range(len(tiles) - 1, 0, -1):
+        other = rng.randbelow(index + 1)
+        tiles[index], tiles[other] = tiles[other], tiles[index]
     return tuple(tiles)

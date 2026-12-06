@@ -32,7 +32,8 @@
 | 画面認識と教示 | スクリーンショットから牌を読み取り、画像と牌の対応を教えて直す仕組み | [画面認識と教示](features/screen-recognition.md) | 提案 | 2026-12-03 |
 | 操作の設定 | 選んだ行動を画面のクリックやキー入力に変換し、確認して実行する仕組み | [操作の設定](features/operation.md) | 提案 | 2026-12-03 |
 | ルールの設定 | 赤い5と喰いタンを設定で選ぶ。代表的なプリセット3つ（既定は雀魂の段位戦） | [ルールの設定とプリセット](features/rule-presets.md) | 提案 | 2026-12-06 |
-| AIの差し込み口 | 利用者が Python の関数で AI を書く仕組み。状態ビュー、向聴数・有効牌、AIの読み込みと検査 | [AIの差し込み口](features/ai-interface.md) | 提案 | 2026-12-06 |
+| AIの差し込み口 | 利用者が Python の関数で AI を書く仕組み。状態ビュー、向聴数・有効牌、AIの読み込みと検査 | [AIの差し込み口](features/ai-interface.md) | 実装済み（局の実行は未実装） | 2026-12-06 |
+| ネイティブ核（Rust） | 対局の核を Rust で書き、Python から呼ぶ。学習データの大量生成のため | [ネイティブ核の設計](features/native-core.md) | 実装中 | 2026-12-06 |
 
 ## 判断記録
 
@@ -50,6 +51,7 @@
   - [ADR-0011: 操作の設定は、tkinter のネイティブの窓で編集する](decisions/0011-settings-native-window.md)
   - [ADR-0012: ルールは設定の値で選べるようにし、既定を雀魂の段位戦にする](decisions/0012-rule-presets.md)
   - [ADR-0013: AIの差し込み口は、状態ビューを受け取って合法な行動を返す Python 関数にする](decisions/0013-ai-plugin-interface.md)
+  - [ADR-0014: 対局の高速な核（対戦経路）を Rust で書き、Python から呼ぶ](decisions/0014-rust-native-core.md)
 
 ## 未作成の文書（予定）
 

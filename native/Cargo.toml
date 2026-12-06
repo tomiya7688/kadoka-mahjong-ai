@@ -1,0 +1,23 @@
+[package]
+name = "mahjong-native"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "Apache-2.0"
+description = "麻雀AIの対局の核（対戦経路）。Python からは mahjong_native として呼ぶ。"
+
+[lib]
+name = "mahjong_native"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Python から呼ぶためのバインディング（maturin でビルドするときに有効にする）
+python = ["dep:pyo3"]
+# 拡張モジュールとしてリンクする（Python の実行ファイルに含まれない場合に必要）
+extension-module = ["python", "pyo3/extension-module"]
+
+[dependencies]
+pyo3 = { version = "0.22", optional = true }
+
+[lints.rust]
+unsafe_code = "forbid"
