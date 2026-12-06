@@ -21,6 +21,16 @@ MIN_HOTKEY_KEYS = 2
 
 # JSON-like comment
 # {
+#   "責務": { "is_known_key": "キーの名前が、3つのOSで送れる名前（英数字の1文字を含む）かを確かめる" },
+#   "引数": { "name": "キーの名前" },
+#   "戻り値": { "known": "送れる名前なら真" }
+# }
+def is_known_key(name: str) -> bool:
+    return name in NAMED_HOTKEY_KEYS or (len(name) == 1 and name.isascii() and name.isalnum())
+
+
+# JSON-like comment
+# {
 #   "責務": { "parse_hotkey": "利用者が書いた組み合わせの文字列（例: Control_L+Alt_L+Escape）を、キーの名前の組に変える。不正なら誤りにする" },
 #   "引数": { "text": "キーを + でつないだ文字列" },
 #   "戻り値": { "keys": "キーの名前のタプル（書いた順）" },
@@ -33,8 +43,7 @@ def parse_hotkey(text: str) -> tuple:
     if any(not name for name in names):
         raise ValueError("緊急停止のキーに空の名前がある")
     for name in names:
-        known = name in NAMED_HOTKEY_KEYS or (len(name) == 1 and name.isascii() and name.isalnum())
-        if not known:
+        if not is_known_key(name):
             raise ValueError(f"緊急停止に使えないキー: {name}")
     if len(set(names)) != len(names):
         raise ValueError("緊急停止のキーが重複している")

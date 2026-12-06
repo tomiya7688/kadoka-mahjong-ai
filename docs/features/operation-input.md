@@ -79,6 +79,15 @@ CI は、Linux（Xvfb）、Windows、macOS のランナーで入力を確かめ�
 - 監視は送り終わったら必ず止める。組み合わせが押されたら、それ以後の入力は送らない。
 - テスト: `tests/test_operation_runner.py`（偽のキー状態で、送る・承認しない・組み合わせで止まる・監視が残らない、を確かめる）。
 
+## 行動と操作の対応
+
+- 実装: `actions.py`。行動の名前（例: pass、confirm）から、クリックかキー入力の手順の列への対応。
+- 位置: 割合（0 以上 1 未満）で書く。画像の大きさに対して割合を画素に変え、既存の変換（`click_events`）で画面の位置にする。
+- 定義の例: `{"actions": {"pass": [{"type": "click", "x": 0.5, "y": 0.9}], "confirm": [{"type": "key", "key": "Return"}]}}`
+- 検査: 形の違い、知らない手順、送れないキー、割合の範囲外、空の名前・手順は誤りにする。定義のない行動は、操作せずに誤りにする（`KeyError`）。
+- テスト: `tests/test_operation_actions.py`。
+- 未実装: 推論（行動を選ぶ仕組み）との接続。定義を作る画面。待機の手順。
+
 ## 設定の窓
 
 - 方式: [ADR-0011](../decisions/0011-settings-native-window.md)。tkinter のネイティブの窓（Python に標準で付く）。
