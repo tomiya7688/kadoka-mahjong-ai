@@ -394,3 +394,18 @@ def test_dora_counts_the_indicator_successor_and_red_fives():
     # 新しいドラ表示牌（3m の次は 4m）が出ると、手牌の 4m の分だけ増える（4m は手牌に1枚）
     bot.handle({"type": "dora", "dora_marker": "3m"})
     assert bot._dora_total() == 3
+
+
+def test_red_five_in_a_meld_counts_as_dora():
+    # 表示牌 4m の次は 5m。5mr と 5m で他家の 5m をポンすると、副露の赤い5も数える（手牌で 3、ポン後は 3 枚 + 副露の赤 1 枚 = 4）
+    from mahjong_app.mjai_bot import MjaiBot
+
+    hand = ["5mr", "5m", "1p", "2p", "3p", "4s", "5s", "6s", "7m", "8m", "9m", "E", "S"]
+    bot = MjaiBot()
+    bot.handle({"type": "start_game", "id": 0})
+    bot.handle({"type": "start_kyoku", "bakaze": "E", "kyoku": 1, "honba": 0, "kyotaku": 0, "oya": 1,
+                "dora_marker": "4m", "scores": [25000] * 4, "tehais": [hand, ["?"] * 13, ["?"] * 13, ["?"] * 13]})
+    assert bot._dora_total() == 3
+    bot.handle({"type": "pon", "actor": 0, "target": 1, "pai": "5m", "consumed": ["5mr", "5m"]})
+    assert bot.meld_reds == 1
+    assert bot._dora_total() == 4

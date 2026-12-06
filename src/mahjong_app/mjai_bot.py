@@ -112,6 +112,7 @@ class MjaiBot:
         self.forbidden: set[int] = set()
         self.riichi = False
         self.dora_kinds: list[int] = []
+        self.meld_reds = 0
         self.last_draw = None
         self.finished = False
         self.policy = policy
@@ -192,6 +193,7 @@ class MjaiBot:
         self.melds = []
         self.forbidden = set()
         self.riichi = False
+        self.meld_reds = 0
         self.last_draw = None
         for name in tiles:
             self._add(name)
@@ -236,6 +238,10 @@ class MjaiBot:
     # }
     def _call(self, kind: str, event: dict) -> None:
         self.last_draw = None
+        # 副露にある赤い5を数える（ドラに数えるため）。消費牌と、鳴いた牌（加槓は加えた牌）
+        self.meld_reds += sum(parse_tile(name)[1] for name in event.get("consumed", []))
+        if "pai" in event:
+            self.meld_reds += parse_tile(event["pai"])[1]
         if kind == "kakan":
             called_kind, _ = parse_tile(event["pai"])
             self._remove(event["pai"])
@@ -427,10 +433,11 @@ class MjaiBot:
     #   "責務": { "_dora_total": "自分の手牌と副露にある、ドラと赤ドラの枚数を数える" },
     #   "処理": [
     #     "表示牌の次の牌をドラとして、手牌と副露の枚数を数える",
-    #     "手牌にある赤い5を、1枚ずつ数える"
+    #     "手牌にある赤い5を、1枚ずつ数える",
+    #     "副露にある赤い5を、鳴きの通知から数えておいたものを足す"
     #   ],
     #   "戻り値": { "dora": "ドラの枚数（表ドラと赤ドラ）" },
-    #   "補足": ["副露にある赤い5は、副露の情報に含めていないため数えない（この版の制限）。裏ドラは数えない（立直の裏ドラ）"]
+    #   "補足": ["裏ドラは数えない。MJAI の開始・通知に裏ドラの表示牌がなく、自分が和了するときまで分からないため"]
     # }
     def _dora_total(self) -> int:
         full = list(self.counts)
@@ -444,7 +451,7 @@ class MjaiBot:
                 # 大明槓・加槓・暗槓は4枚
                 full[kind] += 4
         total = sum(full[dora_of(indicator)] for indicator in self.dora_kinds)
-        return total + sum(self.reds)
+        return total + sum(self.reds) + self.meld_reds
 
     # JSON-like comment
     # {
