@@ -30,8 +30,7 @@ EVENTS = [
     {"type": "tsumo", "actor": 0, "pai": "P"},
     {"type": "dahai", "actor": 0, "pai": "P", "tsumogiri": True},
     {"type": "tsumo", "actor": 1, "pai": "?"},
-    {"type": "dahai", "actor": 1, "pai": "S", "tsumogiri": False},
-    {"type": "pon", "actor": 0, "target": 1, "pai": "S", "consumed": ["S", "S"]},
+    {"type": "dahai", "actor": 1, "pai": "N", "tsumogiri": False},
     {"type": "dahai", "actor": 0, "pai": "E", "tsumogiri": False},
     {"type": "tsumo", "actor": 0, "pai": "9m"},
     {"type": "end_kyoku"},
@@ -62,9 +61,51 @@ def test_bot_discards_its_own_draw_and_stays_silent_on_others_turns():
     # 他家のツモ・打牌には none
     assert replies[4] == {"type": "none"}
     assert replies[5] == {"type": "none"}
-    # 自分のポン（S S を使う）の後は、打牌で応える
-    assert replies[6]["type"] == "dahai"
+    # 他家の打牌（N）はロンできないので none
+    assert replies[6] == {"type": "none"}
     assert replies[-1] == {"type": "none"}
+
+
+# 門前の 234m 567m 345p 678s と 77s（待ちは 7s の単騎）。断么九のみの形
+TANYAO_WAIT = ["2m", "3m", "4m", "5m", "6m", "7m", "3p", "4p", "5p", "6s", "7s", "8s", "7s"]
+
+
+def _tanyao_start(events_after):
+    tehais = [TANYAO_WAIT, ["?"] * 13, ["?"] * 13, ["?"] * 13]
+    return [
+        {"type": "start_game", "id": 0},
+        {"type": "start_kyoku", "bakaze": "E", "kyoku": 1, "honba": 0, "kyotaku": 0, "oya": 1,
+         "dora_marker": "1p", "scores": [25000] * 4, "tehais": tehais},
+    ] + events_after
+
+
+def test_bot_tsumo_wins_with_a_yaku():
+    # 7s を自分でツモると、断么九のみの和了（hora）を返す
+    events = _tanyao_start([{"type": "tsumo", "actor": 0, "pai": "7s"}])
+    reply = decide_from_events(events)
+    assert reply == {"type": "hora", "actor": 0, "target": 0, "pai": "7s"}
+
+
+def test_bot_ron_wins_on_another_players_discard():
+    # 他家が 7s を捨てると、ロンで和了を返す（フリテンなし）
+    events = _tanyao_start([{"type": "tsumo", "actor": 1, "pai": "?"},
+                            {"type": "dahai", "actor": 1, "pai": "7s", "tsumogiri": False}])
+    reply = decide_from_events(events)
+    assert reply == {"type": "hora", "actor": 0, "target": 1, "pai": "7s"}
+
+
+def test_bot_does_not_ron_without_a_yaku():
+    # 役のない形（和了形だが役なし）は、ロンしない
+    # 123m 456p 789p 111s と、待ち（W の単騎）。役（断么九・役牌・一気通貫など）はない
+    tehais = [["1m", "2m", "3m", "4p", "5p", "6p", "7p", "8p", "9p", "1s", "1s", "1s", "W"], ["?"] * 13,
+              ["?"] * 13, ["?"] * 13]
+    events = [
+        {"type": "start_game", "id": 0},
+        {"type": "start_kyoku", "bakaze": "E", "kyoku": 1, "honba": 0, "kyotaku": 0, "oya": 1,
+         "dora_marker": "1p", "scores": [25000] * 4, "tehais": tehais},
+        {"type": "dahai", "actor": 1, "pai": "W", "tsumogiri": False},
+    ]
+    assert decide_from_events(events) == {"type": "none"}
 
 
 def test_serve_lines_stops_after_end_game():
@@ -214,3 +255,19 @@ def test_cli_stdio_runs_the_bot_as_a_child_process():
                             capture_output=True, text=True, env=env, timeout=60)
     assert result.returncode == 0, result.stderr
     assert len(result.stdout.splitlines()) == len(EVENTS)
+
+
+def test_user_policy_is_loaded_from_a_file_and_its_illegal_kind_is_rejected(tmp_path):
+    from mahjong.ai_api import load_policy
+
+    good = tmp_path / "good_ai.py"
+    good.write_text("def first_in_hand(counts, fixed):\n    return next(k for k, n in enumerate(counts) if n)\n",
+                    encoding="utf-8")
+    policy = load_policy(f"{good}:first_in_hand")
+    reply = decide_from_events(EVENTS[:3], policy)
+    assert reply["type"] == "dahai"
+
+    bad = tmp_path / "bad_ai.py"
+    bad.write_text("def never_held(counts, fixed):\n    return 0 if counts[0] == 0 else 33\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        decide_from_events(EVENTS[:3], load_policy(f"{bad}:never_held"))

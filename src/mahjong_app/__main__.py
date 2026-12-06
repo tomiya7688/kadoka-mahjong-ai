@@ -11,6 +11,7 @@ import logging
 import sys
 from pathlib import Path
 
+from mahjong.ai_api import load_policy
 from mahjong_app.serve import make_http_server, make_tcp_server, serve_stdio
 
 
@@ -30,19 +31,21 @@ def main(argv=None) -> int:
     group.add_argument("--tcp", metavar="HOST:PORT", help="MJAI の TCP（ループバックだけ）")
     group.add_argument("--http", metavar="HOST:PORT", help="HTTP の JSON API")
     serve.add_argument("--token-file", metavar="FILE", help="HTTP の認証トークンを書いたファイル（外部に開くとき必須）")
+    serve.add_argument("--ai", metavar="PATH:FUNC", help="打牌の方針（関数は 手牌の枚数の列, 副露の数 を受け取り、打牌の種類を返す）")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(asctime)s %(message)s")
+    policy = load_policy(args.ai) if args.ai else None
 
     if args.stdio:
-        serve_stdio(sys.stdin, sys.stdout)
+        serve_stdio(sys.stdin, sys.stdout, policy)
         return 0
     host, _, port_text = (args.tcp or args.http).rpartition(":")
     host = host or "127.0.0.1"
     if args.tcp:
-        server = make_tcp_server(host, int(port_text))
+        server = make_tcp_server(host, int(port_text), policy)
     else:
         token = Path(args.token_file).read_text(encoding="utf-8").strip() if args.token_file else None
-        server = make_http_server(host, int(port_text), token=token)
+        server = make_http_server(host, int(port_text), policy, token=token)
     print(f"listening on {server.server_address[0]}:{server.server_address[1]}", file=sys.stderr)
     try:
         server.serve_forever()

@@ -111,10 +111,13 @@ sequenceDiagram
 
 ## 実装の状態（この版）
 
-- 実装済み: `python -m mahjong_app serve --stdio`、`--tcp`（ループバックだけ）、`--http`（`--token-file` で認証。ループバック以外はトークンが必須）（[src/mahjong_app/serve.py](../../src/mahjong_app/serve.py)）。応答は最小の AI（[src/mahjong_app/mjai_bot.py](../../src/mahjong_app/mjai_bot.py)）で、打牌だけを返す（鳴き・立直はしない）。
+- 実装済み: `python -m mahjong_app serve --stdio`、`--tcp`（ループバックだけ）、`--http`（`--token-file` で認証。ループバック以外はトークンが必須）（[src/mahjong_app/serve.py](../../src/mahjong_app/serve.py)）。
+- 応答の AI（[src/mahjong_app/mjai_bot.py](../../src/mahjong_app/mjai_bot.py)）: 自分のツモで、役のある和了（ツモ和了）をする。他家の打牌で、役のあるロン和了をする（フリテンは和了しない）。それ以外は打牌を返す。
+- 打牌の方針: 既定は向聴数が最も小さくなる打牌。`--ai PATH:FUNC` で、利用者の関数に替えられる。関数は「手牌の枚数の列（長さ34）と副露の数」を受け取り、打牌の種類（0〜33）を返す。手牌にない牌を返すと、その要求を拒否する。
+- 未実装: 鳴き（ポン・チー・カン）と立直。ドラと場風・自風は、MJAI の開始の情報から計算する（役牌の判定に使う）。
 - HTTP の時間切れ: AI の応答が 2 秒を超えたら 504。要求ごとに、経路・結果を標準エラーへ記録する（個人情報は含めない）。
 - 差分検証: 同じイベントの列を、3経路で送り、同じ応答になることを [tests/test_mahjong_app.py](../../tests/test_mahjong_app.py) で確かめる。
-- 未実装（次の段階）: TCP のループバック以外の待ち受け（認証の方式を決めてから）、AI の差し込み口（`ai_api.load_policy`）の利用（現在の差し込み口は局の状態の形式で、MJAI の状態の形式と合わせる設計が要る）。
+- 未実装（次の段階）: TCP のループバック以外の待ち受け（認証の方式を決めてから）。現在の AI の差し込み口（`ai_api.load_policy`、局の状態の形式）を MJAI の形式につなぐ設計。
 - 仕様確認の保留: MJAI サーバー形式の HTTP と Botzone は、仕様のページをこの環境から取得できないため未実装。
 
 ## 関連資料
