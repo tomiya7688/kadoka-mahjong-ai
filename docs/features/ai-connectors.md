@@ -35,14 +35,16 @@
 
 ### 接続先の一覧
 
-| 接続先 | 仕様の出どころ | 規約の確認 | 状態 |
+| 接続先 | 仕様の出どころ（確認日 2026-12-06） | 利用条件 | 状態 |
 | --- | --- | --- | --- |
-| MJAI の標準入出力・TCP | [AIの接続](game-ai-protocol.md)、[AIの提供](ai-serving-api.md) | 不要（自前の仕組み） | 設計済み |
-| MJAI サーバー形式の HTTP（`/mjai/start`、`/mjai/act`、`/mjai/batch`） | 公開の解説ページ（公式性を確認する） | 未確認 | 仕様の確認が必要 |
-| Botzone（麻雀大会の入出力） | 大会の公開仕様 | 大会の規約を確認する | 仕様の確認が必要 |
-| 一般的な HTTP の JSON API | [AIの提供](ai-serving-api.md) | 不要（自前の仕組み） | 設計済み |
+| MJAI の標準入出力・TCP | [AIの接続](game-ai-protocol.md)、[AIの提供](ai-serving-api.md) | 自前の仕組み | 実装済み（`mahjong_app serve`） |
+| 一般的な HTTP の JSON API | [AIの提供](ai-serving-api.md) | 自前の仕組み | 実装済み（`mahjong_app serve --http`） |
+| MJAI Server（HTTP API、AI を呼ぶ側のクライアント） | OpenAPI: `https://mjai-doc.7xcnnw11phu.eu.org/config.json`。ガイド: `https://mjai-blog.7xcnnw11phu.eu.org/guide.html`。4P の仕様: `.../mjai-4p.html` | アカウント（名前と秘密）またはトライアルコードでログインする。クォータとレート制限がある（FAQ）。禁止事項は確認できていない | クライアントを実装済み（`mahjong_app.mjai_server`）。実サービスへの接続は、利用者の資格情報を使って行う（未実施） |
+| Botzone（中国標準麻雀の大会の入出力） | `https://wiki.botzone.org.cn/index.php?title=Chinese-Standard-Mahjong/en`（入出力の節を確認） | 大会の参加登録と規則。bot は Botzone に提出して動く。この版は提出していない | bot の入出力を実装済み（`mahjong_app.botzone`、打牌だけ） |
 
-- 代表的な対象のうち、公開 API が見つからないものは、この表に載せない。理由を記録する。その場合も、認識と操作の経路では使える。
+- Botzone のルールは、中国標準麻雀（花牌、8翻以上で和了、立直なし）で、この版の MJAI の立直ルールとは違う。このため Botzone の bot は、鳴きと和了をしない（役の計算をしない）。
+- MJAI Server の応答: `/mjai/batch` は `{"seq": 番号, "act": 行動}`、行動がないときは空の text/plain。bot の応答は、サーバーのモデルの判断をそのまま使う。
+- 公開 API が見つからないものは、この表に載せない。理由を記録する。その場合も、認識と操作の経路では使える。
 
 ## 動作フロー
 
