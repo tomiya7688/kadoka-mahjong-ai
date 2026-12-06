@@ -79,7 +79,8 @@ CI は、Linux（Xvfb）、Windows、macOS のランナーで入力を確かめ�
 - 構成: 入力の検査と保存は `settings_gui.py` の関数（`build_settings`、`save_settings`）に置き、窓はそれを呼ぶだけにする。
 - 窓の内容: 緊急停止の組み合わせ（文字列）、送る前に確認するかのチェックボックス、確認の単位。保存を押すと、結果（保存した、または保存しなかった理由）を窓の下に表示する。
 - テスト: 検査と保存は `tests/test_operation_settings_gui_logic.py`（tkinter なしで動く）。窓は `tests/test_operation_settings_window.py`（tkinter と画面が要る。CI の Linux では `MAHJONG_REQUIRE_GUI=1` で必須）。
-- 未実装: 窓を開く入口（コマンド）。実機（利用者の環境）での確認。
+- 起動: `python -m mahjong.operation.settings_cli`（窓を開く）。`--show` で現在の設定を JSON で表示する（窓が無い環境でも確かめられる）。`--file` で設定ファイルの場所を指定する。既定は `~/.mahjong-ai/operation.json`（`settings_cli.py`、テストは `tests/test_operation_settings_cli.py`）。
+- 未実装: 実機（利用者の環境）での窓の確認。
 
 ## 未解決事項
 
