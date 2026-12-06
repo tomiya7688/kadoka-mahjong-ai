@@ -35,8 +35,8 @@
 | AIの差し込み口 | 利用者が Python の関数で AI を書く仕組み。状態ビュー、向聴数・有効牌、AIの読み込みと検査 | [AIの差し込み口](features/ai-interface.md) | 実装済み（局の実行は未実装） | 2026-12-06 |
 | ネイティブ核（Rust） | 対局の核を Rust で書き、Python から呼ぶ。学習データの大量生成のため | [ネイティブ核の設計](features/native-core.md) | 実装中 | 2026-12-06 |
 | 麻雀ゲーム（対局の実行環境） | 組み込みと外部のAIで対戦し、CLIで高速に回す。観戦のGUI、対局の記録 | [麻雀ゲーム](features/mahjong-game.md) | 提案 | 2026-12-06 |
-| AIの接続（組み込みと外部） | 外部AIを子プロセスで接続する行単位のJSON。組み込みのrandomとeval | [AIの接続](features/game-ai-protocol.md) | 提案 | 2026-12-06 |
-| データ形式 | MJAI形式の対局ログの書き出しと読み込み、データセットの取り込み | [データ形式](features/dataset-format.md) | 提案 | 2026-12-06 |
+| AIの接続（組み込みと外部） | 標準入出力でMJAI形式のイベントを送り、行動を返す。組み込みのrandomとeval | [AIの接続](features/game-ai-protocol.md) | 提案 | 2026-12-06 |
+| データ形式 | 認識・シミュレータ・データセットで共通のMJAI形式。書き出しと読み込み | [データ形式](features/dataset-format.md) | 提案 | 2026-12-06 |
 
 ## 判断記録
 
@@ -55,6 +55,8 @@
   - [ADR-0012: ルールは設定の値で選べるようにし、既定を雀魂の段位戦にする](decisions/0012-rule-presets.md)
   - [ADR-0013: AIの差し込み口は、状態ビューを受け取って合法な行動を返す Python 関数にする](decisions/0013-ai-plugin-interface.md)
   - [ADR-0014: 対局の高速な核（対戦経路）を Rust で書き、Python から呼ぶ](decisions/0014-rust-native-core.md)
+  - [ADR-0015: 麻雀ゲーム（シミュレータ）を学習と評価の環境として作り、認識を含む汎用のAIパッケージに接続する](decisions/0015-game-first-direction.md)
+  - [ADR-0016: 認識・シミュレータ・AIの入出力・データセットを、麻雀の標準形式（MJAI 形式）で統一する](decisions/0016-mjai-shared-format.md)
 
 ## 未作成の文書（予定）
 

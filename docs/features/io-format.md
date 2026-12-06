@@ -5,6 +5,7 @@
 - 目的: 認識、推論、操作のあいだで受け渡す形式を決め、JSONで読み書きできるようにする（Issue #9）。
 - 決定: 観測（1家から見える局の状態）と行動（推論が返す操作）を、JSONで表す。他家の手牌は含めない。
 - 状態: 観測と行動の作成・読み込みを実装した（`src/mahjong/interface.py`）。推論の中身（打牌の判断）は含まない。
+- 置き換え: この文書の独自の JSON 形式は、[ADR-0016](../decisions/0016-mjai-shared-format.md) により MJAI 形式（[データ形式](dataset-format.md)）に置き換える。以下は、移行の前の記録として残す。
 - 最終確認日: 2026-12-04
 - 親ページ: [設計書の目次](../README.md)
 - 関連機能・ADR: [概要](../architecture/overview.md)、[対局エンジン設計](game-engine.md)、[画面認識と教示](screen-recognition.md)、[操作の設定](operation.md)
