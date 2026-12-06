@@ -125,6 +125,19 @@ sequenceDiagram
 - 未実装（次の段階）: TCP のループバック以外の待ち受け（認証の方式を決めてから）。現在の AI の差し込み口（`ai_api.load_policy`、局の状態の形式）を MJAI の形式につなぐ設計。
 - 仕様確認の保留: MJAI サーバー形式の HTTP と Botzone は、仕様のページをこの環境から取得できないため未実装。
 
+## 使い方（CLI）
+
+```text
+python -m mahjong_app serve --stdio                       # MJAI の標準入出力
+python -m mahjong_app serve --stdio --ai my_ai.py:decide  # 打牌の方針を差し替える
+python -m mahjong_app serve --tcp 127.0.0.1:7777          # TCP（ループバックだけ）
+python -m mahjong_app serve --http 127.0.0.1:8080 --token-file token.txt --ai my_ai.py:decide
+python -m mahjong_app botzone < input.txt                 # Botzone の入出力で1手
+```
+
+- `--ai` の関数: `def decide(counts, fixed_melds) -> int`。手牌の枚数の列（長さ34）と副露の数を受け取り、打牌の種類（0〜33）を返す。手牌にない牌を返すと、その要求を拒否する。
+- 検証: `tests/test_mahjong_app.py`（3経路の差分）と `tests/test_mjai_fuzz.py`（ランダムな対局で、bot の応答が合法で手牌と一致することを確かめる。300局）。
+
 ## 関連資料
 
 - [ADR-0019](../decisions/0019-ai-serving-apis.md)、[AIの接続](game-ai-protocol.md)、[データ形式](dataset-format.md)、[AIの差し込み口](ai-interface.md)

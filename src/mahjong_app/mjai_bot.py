@@ -273,12 +273,13 @@ class MjaiBot:
 
     # JSON-like comment
     # {
-    #   "責務": { "_can_riichi": "門前で、役のある聴牌になる打牌があれば、立直を宣言できるかを判定する" },
-    #   "処理": ["立直をしていないこと", "副露がすべて暗槓であること（門前）", "聴牌になる打牌ごとに、待ちの牌で役のある和了になるかを確かめる"],
+    #   "責務": { "_can_riichi": "副露のない門前で、役のある聴牌になる打牌があれば、立直を宣言できるかを判定する" },
+    #   "処理": ["立直をしていないこと、副露（槓を含む）がないこと", "聴牌になる打牌ごとに、待ちの牌で役のある和了になるかを確かめる"],
     #   "戻り値": { "can": "立直を宣言できるなら真" }
     # }
     def _can_riichi(self) -> bool:
-        if self.riichi or any(kind_type != MELD_ANKAN for kind_type, _ in self.melds):
+        # 槓をした後は立直しない（暗槓を含む立直は、点数の判定の対象外として避ける）
+        if self.riichi or self.melds:
             return False
         ctx = replace(self._context(tsumo=False), riichi=True)
         for discard, value in discard_shanten(self.counts, len(self.melds)).items():
