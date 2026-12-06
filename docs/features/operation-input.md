@@ -55,6 +55,13 @@
 - CI: `.github/workflows/tests.yml` が、Linux（Xvfb と libXtst）、Windows、macOS の3つのジョブで検証する。Linux は全テストを実行し、`MAHJONG_REQUIRE_X11=1` で入力が使えなければ失敗させる。Windows と macOS は `MAHJONG_REQUIRE_NATIVE=1` で同様にする。
 - 完了の確認は、CI の実行結果で行う（CI が緑になったことを確認してから、判断記録を更新する）。
 
+## 設定ファイル
+
+- 実装: `settings.py`。JSON の設定ファイルから、緊急停止の組み合わせ（`emergency_hotkey`）、確認モード（`confirm`）、確認の単位（`confirm_batch`）を読む。
+- 読み方: 設定ファイルは、明示された場所だけを読む（自動で探さない）。ファイルを指定しなければ既定値を使う。
+- 検査: 知らない項目、型の違い、不正な組み合わせ、1未満の単位は誤りにする（黙って既定値に戻さない）。JSON として読めない、中身が辞書でない、指定したファイルが無い、も誤り。
+- テスト: `tests/test_operation_settings.py`。
+
 ## 未解決事項
 
 - Windows と macOS の、実機（利用者の環境）での確認。CI のランナーで通っても、利用者の権限・画面の設定で異なることがある。
