@@ -150,6 +150,6 @@ sequenceDiagram
 
 ## 関連資料
 
-- 実装とテスト: `src/mahjong/shanten.py`（予定）、`src/mahjong/state_view.py`（予定）、`src/mahjong/ai_api.py`（予定）、`src/mahjong/sample_ai.py`（予定）。テストは `tests/test_shanten.py`、`tests/test_state_view.py`、`tests/test_ai_api.py`（予定）
+- 実装とテスト: `src/mahjong/shanten.py`（向聴数・有効牌・待ち。実装済み）、`src/mahjong/state_view.py`（予定）、`src/mahjong/ai_api.py`（予定）、`src/mahjong/sample_ai.py`（予定）。テストは `tests/test_shanten.py`（実装済み）、`tests/test_state_view.py`、`tests/test_ai_api.py`（予定）
 - 既存の関連: `src/mahjong/interface.py`（公開情報の観測と行動の JSON）、`src/mahjong/policy.py`（検証用の単純な方針）
 - 関連機能・ADR: [ルールの設定とプリセット](rule-presets.md)、[ADR-0013](../decisions/0013-ai-plugin-interface.md)
