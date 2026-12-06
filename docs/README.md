@@ -37,6 +37,7 @@
 | 麻雀ゲーム（対局の実行環境） | 組み込みと外部のAIで対戦し、CLIで高速に回す。観戦のGUI、対局の記録 | [麻雀ゲーム](features/mahjong-game.md) | 提案 | 2026-12-06 |
 | AIの接続（組み込みと外部） | 標準入出力でMJAI形式のイベントを送り、行動を返す。組み込みのrandomとeval | [AIの接続](features/game-ai-protocol.md) | 提案 | 2026-12-06 |
 | データ形式 | 色々な麻雀のデータ形式とMJAIの変換（コアはMJAIのみ。変換はアプリ側） | [データ形式](features/dataset-format.md) | 提案 | 2026-12-06 |
+| AIの提供（標準の接続方式） | 作ったAIを、MJAIの標準入出力・TCP、HTTPのJSON APIで使えるようにする | [AIの提供](features/ai-serving-api.md) | 提案 | 2026-12-06 |
 
 ## 判断記録
 
@@ -59,6 +60,7 @@
   - [ADR-0016: 認識・シミュレータ・AIの入出力・データセットを、麻雀の標準形式（MJAI 形式）で統一する](decisions/0016-mjai-shared-format.md)
   - [ADR-0017: 麻雀のデータ形式は、共通の内部形式を介して自動で相互変換する](decisions/0017-dataset-format-registry.md)（一部置換）
   - [ADR-0018: コアは MJAI 形式だけを扱い、他形式の変換はアプリ側で受け持つ](decisions/0018-converter-in-app-layer.md)
+  - [ADR-0019: 作った AI は、標準の麻雀の接続方式で使えるようにする](decisions/0019-ai-serving-apis.md)
 
 ## 未作成の文書（予定）
 
