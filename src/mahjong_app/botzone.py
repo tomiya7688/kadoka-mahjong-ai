@@ -9,6 +9,8 @@ Botzone は、判定サーバーが要求（request）を1行ずつ送り、bot 
 import json
 
 from mahjong.shanten import discard_shanten, shanten
+from mahjong_app.fan_calculator import FanError, calculate_fan
+from mahjong_app.fan_tiles import PACK_TYPE_CHOW, PACK_TYPE_PUNG, WIN_FLAG_DISCARD, WIN_FLAG_SELF_DRAWN, make_pack
 
 # 牌の種類の数（34種）
 KIND_COUNT = 34
@@ -23,6 +25,8 @@ FLOWER_PREFIX = "H"
 INITIAL_HAND_SIZE = 13
 # 応答の既定（何もしない）
 PASS = "PASS"
+# 和了に必要な翻数（花牌を除く。審判の 8 + 花牌数 の 8 に当たる）
+MIN_FAN = 8
 
 
 # JSON-like comment
@@ -32,6 +36,26 @@ PASS = "PASS"
 #   "戻り値": { "kind": "牌の種類（0〜33）" },
 #   "エラー": { "ValueError": "花牌（H）や、不正な名前" }
 # }
+# JSON-like comment
+# {
+#   "責務": { "_fan_tile_of": "牌の種類（0〜33）を、番種計算の牌の値（0x11 など）に変える" },
+#   "引数": { "kind": "牌の種類（0〜33）" },
+#   "戻り値": { "tile": "番種計算の牌の値" },
+#   "補足": [ "万は0x1x、索（Botzoneの T）は0x2x、筒（Botzoneの B）は0x3x、字牌は東南西北=0x41〜0x44、中発白=0x45〜0x47" ]
+# }
+def _fan_tile_of(kind: int) -> int:
+    if kind < 9:
+        return 0x11 + kind
+    if kind < 18:
+        return 0x31 + (kind - 9)
+    if kind < 27:
+        return 0x21 + (kind - 18)
+    if kind < 31:
+        return 0x41 + (kind - 27)
+    # 中（33）、發（32）、白（31）
+    return {33: 0x45, 32: 0x46, 31: 0x47}[kind]
+
+
 def tile_kind_of(name: str) -> int:
     if name in WIND_KINDS:
         return WIND_KINDS[name]
@@ -132,6 +156,10 @@ class _Table:
         self.me = 0
         self.counts = [0] * KIND_COUNT
         self.fixed = 0
+        # 自分の副露（種類、牌の種類）と、圏風、自分の花牌の数（和了の判定に使う）
+        self.packs = []
+        self.quan = 0
+        self.flowers = 0
 
     # JSON-like comment
     # {
@@ -150,12 +178,15 @@ class _Table:
         code = parts[0]
         if code == "0":
             self.me = int(parts[1])
+            self.quan = int(parts[2]) if len(parts) > 2 else 0
             return PASS if is_current else None
         if code == "1":
             # 初期の手牌: 花牌の数の4つの後の13枚
             cards = parts[5:5 + INITIAL_HAND_SIZE]
             if len(cards) != INITIAL_HAND_SIZE:
                 raise ValueError("初期の手牌の枚数が合わない")
+            # 初期の花牌の数は、先頭の4つのうち自分の座席の位置にある
+            self.flowers = int(parts[1 + self.me])
             for name in cards:
                 self.counts[tile_kind_of(name)] += 1
             return PASS if is_current else None
@@ -166,12 +197,23 @@ class _Table:
                 return None
             if sum(self.counts) + 3 * self.fixed > INITIAL_HAND_SIZE + 1:
                 raise ValueError("手牌の枚数が多すぎる")
+            # 自摸の和了なら、打牌せず和了する
+            if self._is_win(tile_kind_of(parts[1]), self_drawn=True):
+                return "HU"
             after = discard_shanten(self.counts, self.fixed)
             kind = min(after, key=lambda k: (after[k], k))
             return f"PLAY {tile_name_of(kind)}"
+        if code == "3" and len(parts) >= 4 and parts[2] == "BUHUA":
+            # 花牌の通知。自分の花牌なら数える
+            if int(parts[1]) == self.me:
+                self.flowers += 1
+            return PASS if is_current else None
         if code == "3" and len(parts) >= 4 and parts[2] == "PLAY" and int(parts[1]) != self.me:
             claimed = tile_kind_of(parts[3])
             if is_current:
+                # 他家の打牌でロンできるなら和了する
+                if self._is_win(claimed, self_drawn=False):
+                    return "HU"
                 return self._claim_or_pass(int(parts[1]), claimed)
             self._apply_own_response(response, claimed)
             return None
@@ -203,12 +245,14 @@ class _Table:
             self.counts[claimed] -= 2
             self.counts[tile_kind_of(parts[1])] -= 1
             self.fixed += 1
+            self.packs.append((PACK_TYPE_PUNG, claimed))
         elif parts[0] == "CHI":
             for kind in _sequence_of(tile_kind_of(parts[1])):
                 if kind != claimed:
                     self.counts[kind] -= 1
             self.counts[tile_kind_of(parts[2])] -= 1
             self.fixed += 1
+            self.packs.append((PACK_TYPE_CHOW, tile_kind_of(parts[1])))
 
     # JSON-like comment
     # {
@@ -221,6 +265,41 @@ class _Table:
     #   "引数": { "player": "打牌した家の番号", "kind": "打牌の種類" },
     #   "戻り値": { "answer": "PENG 捨てる牌、CHI 中の牌 捨てる牌、または PASS" }
     # }
+    def _is_win(self, kind: int, self_drawn: bool) -> bool:
+        # JSON-like comment
+        # {
+        #   "責務": { "_is_win": "今の手牌と副露で、和了（翻数が8翻以上、花牌を除く）になるかを、公式の番種計算で判定する" },
+        #   "引数": {
+        #     "kind": "和了牌の種類（自摸は引いた牌、ロンは打牌）",
+        #     "self_drawn": "自摸なら真、ロンなら偽"
+        #   },
+        #   "戻り値": { "win": "和了できるなら真" },
+        #   "補足": [ "自摸の時は、門前（counts）に和了牌が含まれている。ロンの時は含まれていない" ]
+        # }
+        standing = [k for k in range(KIND_COUNT) for _ in range(self.counts[k])]
+        if self_drawn:
+            if kind not in standing:
+                return False
+            standing.remove(kind)
+        if len(standing) + 3 * len(self.packs) != INITIAL_HAND_SIZE:
+            return False
+        fixed = [make_pack(1, ptype, _fan_tile_of(k)) for ptype, k in self.packs]
+        flag = WIN_FLAG_SELF_DRAWN if self_drawn else WIN_FLAG_DISCARD
+        try:
+            result = calculate_fan(
+                fixed,
+                [_fan_tile_of(k) for k in standing],
+                _fan_tile_of(kind),
+                win_flag=flag,
+                flower_count=self.flowers,
+                prevalent_wind=self.quan,
+                seat_wind=self.me,
+            )
+        except FanError:
+            return False
+        # 審判の判定は、花牌を含む翻数が 8 + 花牌の数 以上であること（花牌を除くと8翻以上）
+        return result.points - self.flowers >= MIN_FAN
+
     def _claim_or_pass(self, player: int, kind: int) -> str:
         left = (self.me - 1) % 4
         current = shanten(self.counts, self.fixed)

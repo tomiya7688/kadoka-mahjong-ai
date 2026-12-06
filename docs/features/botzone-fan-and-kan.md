@@ -3,14 +3,14 @@
 ## 要約
 
 - 目的: Botzone（中国標準麻雀）の bot で、和了（HU）と槓（GANG、BUGANG）を扱えるようにするための、確認済みの仕様と未確認の点を分けて記録する。
-- 状態: 番種計算は移植済み（オラクル照合は未実施）。Botzone への接続は未実装
+- 状態: 番種計算と和了の接続は実装済み（オラクル照合は未実施）。槓は未実装
 - 最終確認日: 2026-12-06
 - 親ページ: [設計書の目次](../README.md)
 - 関連: [AIの接続先（API）](ai-connectors.md)、[ADR-0020](../decisions/0020-public-api-connectors.md)
 
 ## 背景と範囲
 
-Botzone の bot は、現在、打牌・ポン・チーだけを行う（`mahjong_app.botzone`）。和了と槓は未実装である。実装には、公式の番種計算（fan calculator）と、槓の後の手順の確認が必要である。このページは、その確認結果と、未確認の点を分けて記す。
+Botzone の bot は、現在、打牌・ポン・チー・和了（自摸とロン）を行う（`mahjong_app.botzone`）。槓は未実装である。実装には、公式の番種計算（fan calculator）と、槓の後の手順の確認が必要である。このページは、その確認結果と、未確認の点を分けて記す。
 
 ## 確認済みの事実（公式の判定ソースより）
 
@@ -59,7 +59,9 @@ Botzone の bot は、現在、打牌・ポン・チーだけを行う（`mahjon
 - 番種計算: `src/mahjong_app/fan_calculator.py`（公式 `fan_calculator.cpp` の移植）と `src/mahjong_app/fan_tiles.py`（牌・面子・分解・听牌）。番種表は `scripts/gen_fan_table.py` で `src/mahjong_app/fan_table.py` に生成する（元は `third_party/chinese-standard-mahjong/fan_calculator.h`）。
 - テスト: `tests/test_fan_calculator.py`。番種表の整合、代表例（十三幺、七対子、九蓮宝燈、和了でない形、枚数の誤り、花牌）、不変条件（点数の合計、無番和の下限）。
 - 未実施: 公式の C++ の実行結果との突き合わせ（オラクル照合）。ビルドした公式の実行を試みたが、自動審査で拒否されたため止めた。許可があれば、ランダムな手で両者の番種表を比べる。
-- 未実装: Botzone の和了（HU）の接続。審判（judge/main.cpp）の風の決め方（圏風・門風）と、副露の中身を Botzone の状態に持つ作業が必要。槓（GANG、BUGANG）も、嶺上牌の手順の確認後に実装する。
+- 和了（HU）: 自摸（`2 Card` への応答）とロン（他家の `3 pid PLAY` への応答）を、番種計算で判定して返す（`mahjong_app.botzone._Table._is_win`）。判定の入力は審判と同じ（圏風 = quan、門風 = 座席、花牌数、副露、自摸のフラグ）。翻数は花牌を含むので、花牌を除いた翻数が 8 以上で和了とする。テストは `tests/test_botzone_win.py`。
+- 未対応: 槓（GANG、BUGANG、暗槓）。嶺上牌の手順（審判の checkInputGANG 付近）を確認してから実装する。審判へ渡す抢槓・槓上などのフラグは未反映。反映されていないフラグは翻数を減らす方向にしか働かないため、和了の誤判定にはならない。
+- 検証: 和了の判定は、オラクル照合（公式の C++ の実行結果との突き合わせ）が済むまで実戦に使わない。
 
 ## 権利の扱い
 
