@@ -35,4 +35,7 @@ python3 scripts/check_docs.py
 echo "== markdownlint =="
 npx --yes markdownlint-cli2@0.13.0 "docs/**/*.md" "README.md" "CONTRIBUTING.md"
 
+echo "== 作業単位の更新行数（計測のみ。失敗にはしない） =="
+python3 scripts/work_unit_report.py
+
 echo "== すべての検査が通りました =="
