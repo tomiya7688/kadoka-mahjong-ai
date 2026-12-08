@@ -10,8 +10,11 @@
 import json
 
 from mahjong.dora import indicator_kinds
-from mahjong.reference import RoundState
-from mahjong.wall import tile_kind
+from mahjong.hand import MAX_KANS, MAX_MELDS, call_options, own_kan_options, waits
+from mahjong.open_hand import MELD_CHI, MELD_KAN
+from mahjong.reference import RoundState, _tsumo_result as tsumo_result, _counts
+from mahjong.ron import ron_check
+from mahjong.wall import DEAD_WALL_SIZE, tile_kind
 
 # 形式の版。形式を変えたときに増やす
 FORMAT_VERSION = 1
@@ -20,7 +23,12 @@ ACTION_DISCARD = "discard"
 ACTION_TSUMO = "tsumo"
 ACTION_RON = "ron"
 ACTION_PASS = "pass"
-ACTION_TYPES = (ACTION_DISCARD, ACTION_TSUMO, ACTION_RON, ACTION_PASS)
+# 副露（ポン・チー・大明槓）と、自分の手番の槓（加槓・暗槓）
+ACTION_CALL = "call"
+ACTION_KAN = "kan"
+ACTION_TYPES = (ACTION_DISCARD, ACTION_TSUMO, ACTION_RON, ACTION_PASS, ACTION_CALL, ACTION_KAN)
+# 副露と槓の種類の文字（open_hand の MELD_* と同じ）
+MELD_TYPES = ("p", "c", "k", "a")
 
 
 # JSON-like comment
@@ -64,7 +72,85 @@ def observe(state: RoundState, seat: int) -> dict:
 def legal_actions(state: RoundState, seat: int) -> list[dict]:
     if state.result is not None or state.turn != seat:
         return []
-    actions = [{"type": ACTION_DISCARD, "kind": kind, "riichi": False} for kind in sorted(set(state.hands[seat]))]
+    hand = state.hands[seat]
+    counts = _counts(hand)
+    actions: list[dict] = []
+    # 自摸の和了（引いた牌で和了の形と役がある）
+    if state.last_draw is not None and tsumo_result(state, seat, state.last_draw) is not None:
+        actions.append({"type": ACTION_TSUMO})
+    # 加槓と暗槓（槓の上限まで）
+    if state.kans < MAX_KANS:
+        for meld, kind in own_kan_options(counts, state.melds[seat]):
+            actions.append({"type": ACTION_KAN, "meld": meld, "kind": kind})
+    # 打牌（立直をできるなら、立直の宣言も行動に加える）
+    for kind in sorted(set(hand)):
+        actions.append({"type": ACTION_DISCARD, "kind": kind, "riichi": False})
+        if _can_declare_riichi(state, seat, counts, kind):
+            actions.append({"type": ACTION_DISCARD, "kind": kind, "riichi": True})
+    return actions
+
+
+# JSON-like comment
+# {
+#   "責務": { "_can_declare_riichi": "この打牌で立直を宣言できるか（門前、未立直、山が4枚以上、打牌後に聴牌）を判定する" },
+#   "引数": {
+#     "state": "局の状態（手番の家の手牌は14枚）",
+#     "seat": "手番の家",
+#     "counts": "手牌の枚数（長さ34）",
+#     "kind": "打牌の種類"
+#   },
+#   "戻り値": { "ok": "立直を宣言できるなら真" }
+# }
+def _can_declare_riichi(state: RoundState, seat: int, counts, kind: int) -> bool:
+    if state.riichi[seat] or state.melds[seat]:
+        return False
+    # 山（王牌を除く）が4枚以上残っていること
+    if len(state.wall) - DEAD_WALL_SIZE - state.draw_pos < 4:
+        return False
+    after = list(counts)
+    after[kind] -= 1
+    return bool(waits(after, ()))
+
+
+# JSON-like comment
+# {
+#   "責務": { "window_actions": "他家の打牌に対して、1家ができる行動（ロン、ポン・チー・大明槓、見逃し）を列挙する" },
+#   "処理": [
+#     "打牌した家は行動がない",
+#     "ロンは、局のロン判定（フリテン、役、点数）で和了できるときだけ",
+#     "立直中の家と、副露が4つの家は鳴けない（choose_call と同じ規則）",
+#     "チーは打牌した家の次の家だけ。大明槓は槓の上限まで",
+#     "見逃し（pass）は常に含める"
+#   ],
+#   "引数": {
+#     "state": "打牌の後の局の状態",
+#     "seat": "行動する家",
+#     "discarder": "打牌した家",
+#     "kind": "打牌の種類"
+#   },
+#   "戻り値": { "actions": "行動の辞書の列" }
+# }
+def window_actions(state: RoundState, seat: int, discarder: int, kind: int) -> list[dict]:
+    if seat == discarder:
+        return []
+    actions: list[dict] = []
+    counts_all = [_counts(hand) for hand in state.hands]
+    red_counts = tuple(len(reds) for reds in state.reds)
+    seats, _blocked = ron_check(
+        counts_all, state.discards, state.riichi, state.passed, state.wall, discarder, kind,
+        state.melds, state.kans, red_counts, state.discard_red[discarder][-1],
+        open_tanyao=state.rules.open_tanyao, ippatsu=state.ippatsu, double_riichi=state.double_riichi,
+    )
+    if seat in seats:
+        actions.append({"type": ACTION_RON})
+    if not state.riichi[seat] and len(state.melds[seat]) < MAX_MELDS:
+        for meld, option_kind in call_options(counts_all[seat], kind):
+            if meld == MELD_KAN and state.kans >= MAX_KANS:
+                continue
+            if meld == MELD_CHI and seat != (discarder + 1) % len(state.hands):
+                continue
+            actions.append({"type": ACTION_CALL, "meld": meld, "kind": option_kind})
+    actions.append({"type": ACTION_PASS})
     return actions
 
 
@@ -104,4 +190,8 @@ def load_action(text: str) -> dict:
         kind = action.get("kind")
         if not isinstance(kind, int) or not 0 <= kind < 34 or not isinstance(action.get("riichi", False), bool):
             raise ValueError(f"打牌の形式が不正です: {text}")
+    if action["type"] in (ACTION_CALL, ACTION_KAN):
+        kind = action.get("kind")
+        if not isinstance(kind, int) or not 0 <= kind < 34 or action.get("meld") not in MELD_TYPES:
+            raise ValueError(f"副露・槓の形式が不正です: {text}")
     return action
