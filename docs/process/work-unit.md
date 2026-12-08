@@ -30,3 +30,5 @@
 ## 関連資料
 
 - [設計書の進め方](../README.md)
+- [残りの作業の台帳](backlog.md)
+- 作業の手順: `.claude/skills/mahjong-work-unit/SKILL.md`（検査は `bash scripts/check_all.sh`）
