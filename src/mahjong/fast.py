@@ -120,6 +120,9 @@ class FastRound:
             options = own_kan_options(self.counts[turn], self.melds[turn])
             if not options:
                 break
+            # 加槓なら、他家が搶槓（ロン）できるかを先に調べる
+            if options[0][0] == MELD_KAN and self._added_kan_robbed(turn, options[0][1]):
+                return "ron"
             self._own_kan(turn, options[0])
             if self._four_kan_abort():
                 self.result = ("ryukyoku",)
@@ -212,6 +215,33 @@ class FastRound:
             self.turn = (caller + 1) % SEAT_COUNT
             self.last_draw = None
             discarder = caller
+
+    # JSON-like comment
+    # {
+    #   "責務": { "_added_kan_robbed": "加槓の牌で、他家がロンできるか（搶槓）を調べる" },
+    #   "処理": [
+    #     "加槓の牌を他家の手牌に加えて、和了の形と役を調べる（フリテンは見逃し扱い）",
+    #     "3家がロンできるなら流局、1〜2家なら、その家へのロンの結果にする（加槓は行わない）",
+    #     "搶槓の結果は4番目の要素に牌の種類を持つ（採点で、捨て牌の代わりに使う）"
+    #   ],
+    #   "引数": { "turn": "加槓をする家", "kind": "加槓の牌の種類" },
+    #   "戻り値": { "robbed": "搶槓で局が終わるなら真" }
+    # }
+    def _added_kan_robbed(self, turn: int, kind: int) -> bool:
+        seats, blocked = ron_check(
+            self.counts, self.discards, self.riichi, self.passed, self.wall, turn, kind,
+            self.melds, self.kans, tuple(len(reds) for reds in self.reds), False,
+            open_tanyao=self.rules.open_tanyao, ippatsu=self.ippatsu, double_riichi=self.double_riichi,
+        )
+        for seat in blocked:
+            self.passed[seat] = True
+        if len(seats) == SEAT_COUNT - 1:
+            self.result = ("ryukyoku",)
+            return True
+        if seats:
+            self.result = ("ron", tuple(seats), turn, kind)
+            return True
+        return False
 
     # JSON-like comment
     # {
@@ -309,10 +339,14 @@ class FastRound:
         if self.result is None or self.result[0] != "ron" or seat not in self.result[1]:
             return None
         discarder = self.result[2]
-        kind = self.discards[discarder][-1]
+        # 搶槓なら、和了の牌は加槓の牌（4番目の要素）で、赤い5は数えない
+        if len(self.result) > 3:
+            kind, win_red = self.result[3], False
+        else:
+            kind, win_red = self.discards[discarder][-1], self.discard_red[discarder][-1]
         return ron_points(
             self.counts[seat], seat, kind, self.wall, self.riichi[seat], self.melds[seat], self.kans,
-            len(self.reds[seat]), self.discard_red[discarder][-1], open_tanyao=self.rules.open_tanyao,
+            len(self.reds[seat]), win_red, open_tanyao=self.rules.open_tanyao,
             ippatsu=self.ippatsu[seat], double_riichi=self.double_riichi[seat],
         )
 

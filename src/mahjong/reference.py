@@ -258,6 +258,11 @@ def play_turn(state: RoundState) -> tuple[RoundState, str]:
         options = own_kan_options(_counts(current.hands[turn]), current.melds[turn])
         if not options:
             break
+        # 加槓なら、他家が搶槓（ロン）できるかを先に調べる
+        if options[0][0] == MELD_KAN:
+            current, robbed = _added_kan_robbed(current, turn, options[0][1])
+            if robbed:
+                return current, "ron"
         current = _own_kan(current, turn, options[0])
         if _four_kan_abort(current):
             return replace(current, result=("ryukyoku",)), "ryukyoku"
@@ -366,6 +371,37 @@ def _own_kan(state: RoundState, turn: int, option) -> RoundState:
 
 # JSON-like comment
 # {
+#   "責務": { "_added_kan_robbed": "加槓の牌で、他家がロンできるか（搶槓）を調べる" },
+#   "処理": [
+#     "加槓の牌を他家の手牌に加えて、和了の形と役を調べる（フリテンは見逃し扱い）",
+#     "3家がロンできるなら流局、1〜2家なら、その家へのロンの結果にする（加槓は行わない）",
+#     "搶槓の結果は4番目の要素に牌の種類を持つ（採点で、捨て牌の代わりに使う）"
+#   ],
+#   "引数": { "state": "加槓の前の局の状態", "turn": "加槓をする家", "kind": "加槓の牌の種類" },
+#   "戻り値": { "state": "見逃しか、搶槓の結果を入れた局の状態", "robbed": "搶槓で局が終わるなら真" },
+#   "補足": ["暗槓は搶槓にならない（国士無双の搶槓は対象外）"]
+# }
+def _added_kan_robbed(state: RoundState, turn: int, kind: int):
+    counts_all = [_counts(hand) for hand in state.hands]
+    red_counts = tuple(len(reds) for reds in state.reds)
+    seats, blocked = ron_check(
+        counts_all, state.discards, state.riichi, state.passed, state.wall, turn, kind,
+        state.melds, state.kans, red_counts, False, open_tanyao=state.rules.open_tanyao,
+        ippatsu=state.ippatsu, double_riichi=state.double_riichi,
+    )
+    passed = list(state.passed)
+    for seat in blocked:
+        passed[seat] = True
+    state = replace(state, passed=tuple(passed))
+    if len(seats) == SEAT_COUNT - 1:
+        return replace(state, result=("ryukyoku",)), True
+    if seats:
+        return replace(state, result=("ron", tuple(seats), turn, kind)), True
+    return state, False
+
+
+# JSON-like comment
+# {
 #   "責務": { "_four_kan_abort": "四槓散了（4つ目の槓で、槓が2人以上の家にまたがる）かを判定する" },
 #   "引数": { "state": "局の状態" },
 #   "戻り値": { "abort": "四槓散了なら真" }
@@ -417,10 +453,14 @@ def ron_score(state: RoundState, seat: int):
     if state.result is None or state.result[0] != "ron" or seat not in state.result[1]:
         return None
     discarder = state.result[2]
-    kind = state.discards[discarder][-1]
+    # 搶槓なら、和了の牌は加槓の牌（4番目の要素）で、赤い5は数えない
+    if len(state.result) > 3:
+        kind, win_red = state.result[3], False
+    else:
+        kind, win_red = state.discards[discarder][-1], state.discard_red[discarder][-1]
     return ron_points(
         _counts(state.hands[seat]), seat, kind, state.wall, state.riichi[seat], state.melds[seat], state.kans,
-        len(state.reds[seat]), state.discard_red[discarder][-1], open_tanyao=state.rules.open_tanyao,
+        len(state.reds[seat]), win_red, open_tanyao=state.rules.open_tanyao,
         ippatsu=state.ippatsu[seat], double_riichi=state.double_riichi[seat],
     )
 
