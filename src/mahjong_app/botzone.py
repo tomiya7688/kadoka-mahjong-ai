@@ -275,6 +275,11 @@ class _Table:
             self.counts[tile_kind_of(parts[2])] -= 1
             self.fixed += 1
             self.packs.append((PACK_TYPE_CHOW, tile_kind_of(parts[1])))
+        elif parts[0] == "GANG" and claimed is not None:
+            # 明槓: 他家の打牌（claimed）を含めて、手牌の3枚と合わせて面子にする
+            self.counts[claimed] -= 3
+            self.fixed += 1
+            self.packs.append((PACK_TYPE_KONG, claimed))
         elif parts[0] == "GANG":
             # 暗槓: 手牌の4枚を面子にする（引いた牌を含む）
             kind = tile_kind_of(parts[1])
@@ -287,17 +292,6 @@ class _Table:
             self.counts[kind] -= 1
             self.packs = [(PACK_TYPE_KONG, k) if (t, k) == (PACK_TYPE_PUNG, kind) else (t, k) for t, k in self.packs]
 
-    # JSON-like comment
-    # {
-    #   "責務": { "_claim_or_pass": "他家の打牌に、ポン・チーをするか決め、するなら鳴きと打牌の応答を返す" },
-    #   "処理": [
-    #     "ポンは同じ牌が2枚あるとき、チーは上家の打牌で順子が作れるとき",
-    #     "鳴いた後の、打牌の後の最小の向聴数を求め、今の向聴数より小さくなるものを選ぶ",
-    #     "鳴いた後に捨てる牌は、向聴数が最小の打牌"
-    #   ],
-    #   "引数": { "player": "打牌した家の番号", "kind": "打牌の種類" },
-    #   "戻り値": { "answer": "PENG 捨てる牌、CHI 中の牌 捨てる牌、または PASS" }
-    # }
     def _own_kong_response(self, drawn: int):
         # JSON-like comment
         # {
@@ -365,9 +359,47 @@ class _Table:
         # 審判の判定は、花牌を含む翻数が 8 + 花牌の数 以上であること（花牌を除くと8翻以上）
         return result.points - self.flowers >= MIN_FAN
 
+    # JSON-like comment
+    # {
+    #   "責務": { "_can_claim_kong": "他家の打牌で明槓できる手牌か（同じ牌が3枚あり、山が足りるか）を判定する" },
+    #   "引数": {
+    #     "player": "打牌した家の番号",
+    #     "kind": "打牌の種類"
+    #   },
+    #   "戻り値": { "ok": "明槓できるなら真" },
+    #   "処理": [
+    #     "手牌に同じ種類の牌が3枚（副露を除く）あるかを確かめる",
+    #     "審判は、槓の後に自分の山と、次の座席の山が空だと WA にするため、それらの山が空でないことを求める",
+    #     "打牌した家の次の座席の山も、審判が確かめるため、空でないことを求める"
+    #   ],
+    #   "補足": ["審判の GANG は応答を『GANG』の1語で求める（牌名は付けない）"]
+    # }
+    def _can_claim_kong(self, player: int, kind: int) -> bool:
+        if self.counts[kind] < 3:
+            return False
+        return self.wall[self.me] > 0 and self.wall[(self.me + 1) % 4] > 0 and self.wall[(player + 1) % 4] > 0
+
+    # JSON-like comment
+    # {
+    #   "責務": { "_claim_or_pass": "他家の打牌に、明槓・ポン・チーをするか決め、するなら鳴きの応答を返す" },
+    #   "処理": [
+    #     "明槓は、_can_claim_kong が真で、槓の後の向聴数が今の向聴数より悪くならないとき",
+    #     "ポンは同じ牌が2枚あるとき、チーは上家の打牌で順子が作れるとき",
+    #     "鳴いた後の、打牌の後の最小の向聴数を求め、今の向聴数より小さくなるものを選ぶ",
+    #     "鳴いた後に捨てる牌は、向聴数が最小の打牌"
+    #   ],
+    #   "引数": { "player": "打牌した家の番号", "kind": "打牌の種類" },
+    #   "戻り値": { "answer": "GANG（明槓）、PENG 捨てる牌、CHI 中の牌 捨てる牌、または PASS" }
+    # }
     def _claim_or_pass(self, player: int, kind: int) -> str:
         left = (self.me - 1) % 4
         current = shanten(self.counts, self.fixed)
+        # 明槓: 手牌に同じ牌が3枚あり、槓の後の向聴数が悪くならないなら、槓の要求（GANG のみ）を返す
+        if self._can_claim_kong(player, kind):
+            counts = list(self.counts)
+            counts[kind] -= 3
+            if shanten(counts, self.fixed + 1) <= current:
+                return "GANG"
         best = None
         if self.counts[kind] >= 2:
             counts = list(self.counts)
