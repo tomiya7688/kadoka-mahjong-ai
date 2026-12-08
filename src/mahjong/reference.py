@@ -81,6 +81,11 @@ class RoundState:
     reds: tuple[frozenset, ...] = (frozenset(),) * SEAT_COUNT
     discard_red: tuple[tuple[bool, ...], ...] = ((),) * SEAT_COUNT
     rules: RuleSet = DEFAULT_RULES
+    # 家ごとの一発（立直後、鳴きなしで最初の自摸・ロンまで）と、ダブル立直
+    ippatsu: tuple[bool, ...] = (False,) * SEAT_COUNT
+    double_riichi: tuple[bool, ...] = (False,) * SEAT_COUNT
+    # 局の始めから今までの鳴きと加槓・暗槓の数（ダブル立直は、鳴きがないことが条件）
+    calls: int = 0
 
 
 # JSON-like comment
@@ -196,8 +201,16 @@ def discard(state: RoundState, kind: int, declare_riichi: bool = False) -> Round
     discard_red = list(state.discard_red)
     discard_red[state.turn] = discard_red[state.turn] + (red_discarded,)
     riichi = list(state.riichi)
+    ippatsu = list(state.ippatsu)
+    double_riichi = list(state.double_riichi)
+    # 立直の宣言では一発を付け、第一打で鳴きがなければダブル立直にする。それ以外の打牌は一発を消す
+    first_discard = not state.discards[state.turn]
     if declare_riichi:
         riichi[state.turn] = True
+        ippatsu[state.turn] = state.rules.ippatsu
+        double_riichi[state.turn] = first_discard and state.calls == 0 and state.rules.double_riichi
+    else:
+        ippatsu[state.turn] = False
     passed = list(state.passed)
     if not riichi[state.turn]:
         passed[state.turn] = False
@@ -208,6 +221,8 @@ def discard(state: RoundState, kind: int, declare_riichi: bool = False) -> Round
         turn=(state.turn + 1) % SEAT_COUNT,
         last_draw=None,
         riichi=tuple(riichi),
+        ippatsu=tuple(ippatsu),
+        double_riichi=tuple(double_riichi),
         passed=tuple(passed),
         reds=tuple(reds),
         discard_red=tuple(discard_red),
@@ -286,6 +301,7 @@ def _resolve(state: RoundState, discarder: int, kind: int):
             counts_all, state.discards, state.riichi, state.passed, state.wall,
             discarder, kind, state.melds, state.kans, red_counts, state.discard_red[discarder][-1],
             open_tanyao=state.rules.open_tanyao,
+            ippatsu=state.ippatsu, double_riichi=state.double_riichi,
         )
         # フリテンで見逃した家は、同巡（立直中は局の終わり）までロンできない
         passed = list(state.passed)
@@ -312,7 +328,9 @@ def _resolve(state: RoundState, discarder: int, kind: int):
         reds = list(state.reds)
         if state.discard_red[discarder][-1]:
             reds[caller] = reds[caller] | {kind}
-        state = replace(state, hands=tuple(hands), melds=tuple(all_melds), turn=caller, reds=tuple(reds))
+        # 鳴きが入ると、一発は全ての家で消え、鳴きの回数が増える
+        state = replace(state, hands=tuple(hands), melds=tuple(all_melds), turn=caller, reds=tuple(reds),
+                        calls=state.calls + 1, ippatsu=(False,) * SEAT_COUNT)
         called = True
         # 大明槓なら、嶺上牌を引いて和了を確かめる
         if option[0] == MELD_KAN:
@@ -341,7 +359,9 @@ def _own_kan(state: RoundState, turn: int, option) -> RoundState:
     hands[turn] = _hand_tuple(concealed)
     all_melds = list(state.melds)
     all_melds[turn] = melds
-    return replace(state, hands=tuple(hands), melds=tuple(all_melds), kans=state.kans + 1)
+    # 槓は鳴きと同じく、一発を消し、鳴きの回数を増やす
+    return replace(state, hands=tuple(hands), melds=tuple(all_melds), kans=state.kans + 1,
+                   calls=state.calls + 1, ippatsu=(False,) * SEAT_COUNT)
 
 
 # JSON-like comment
@@ -401,6 +421,7 @@ def ron_score(state: RoundState, seat: int):
     return ron_points(
         _counts(state.hands[seat]), seat, kind, state.wall, state.riichi[seat], state.melds[seat], state.kans,
         len(state.reds[seat]), state.discard_red[discarder][-1], open_tanyao=state.rules.open_tanyao,
+        ippatsu=state.ippatsu[seat], double_riichi=state.double_riichi[seat],
     )
 
 
@@ -414,7 +435,8 @@ def _tsumo_context(state: RoundState, counts: list[int]):
     riichi = state.riichi[state.turn]
     dora = count_dora(full_counts(counts, state.melds[state.turn]), state.wall, riichi, state.kans)
     dora += len(state.reds[state.turn])
-    return tsumo_context(state.turn, riichi=riichi, dora=dora, open_tanyao=state.rules.open_tanyao)
+    return tsumo_context(state.turn, riichi=riichi, dora=dora, open_tanyao=state.rules.open_tanyao,
+                         ippatsu=state.ippatsu[state.turn], double_riichi=state.double_riichi[state.turn])
 
 
 # JSON-like comment

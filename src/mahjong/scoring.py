@@ -30,6 +30,8 @@ class Context:
     #   "責務": { "Context": "和了の状況（立直、ツモ、親、風、ドラ）を保持する" },
     #   "フィールド": {
     #     "riichi": "立直をしていれば真",
+    #     "ippatsu": "立直の一発（立直後、鳴きなしで最初の自摸・ロン）なら真。立直を伴う",
+    #     "double_riichi": "ダブル立直（第一打の立直で、鳴きがない）なら真。立直を伴い、立直の1翻の代わりに2翻とする",
     #     "tsumo": "ツモ和了なら真（ロン和了なら偽）",
     #     "dealer": "親なら真",
     #     "round_wind": "場風（0が東、1が南、2が西、3が北）",
@@ -40,6 +42,8 @@ class Context:
     #   "補足": ["ドラは役にはならず、翻数に加えるだけとする"]
     # }
     riichi: bool = False
+    ippatsu: bool = False
+    double_riichi: bool = False
     tsumo: bool = False
     dealer: bool = False
     round_wind: int = 0
@@ -235,6 +239,29 @@ def _waits(pair, seqs, triplets, win_kind):
 #   },
 #   "戻り値": { "yaku": "役の名前と翻数の組の列", "fu": "符" }
 # }
+# JSON-like comment
+# {
+#   "責務": { "_riichi_yaku": "立直の役（両立直、立直、一発）を、和了の状況から作る" },
+#   "引数": { "ctx": "和了の状況（立直、一発、ダブル立直）" },
+#   "戻り値": { "yaku": "役と翻数の組の列。立直でなければ空" },
+#   "処理": [
+#     "ダブル立直なら両立直（2翻）、そうでなければ立直（1翻）を付ける",
+#     "一発は立直を伴うときだけ、1翻を加える"
+#   ],
+#   "補足": ["両立直は立直の1翻の代わりに2翻とし、立直の役と重ねない"]
+# }
+def _riichi_yaku(ctx) -> list[tuple[str, int]]:
+    if ctx.double_riichi:
+        yaku = [("両立直", 2)]
+    elif ctx.riichi:
+        yaku = [("立直", 1)]
+    else:
+        return []
+    if ctx.ippatsu:
+        yaku.append(("一発", 1))
+    return yaku
+
+
 def _standard_yaku_and_fu(pair, triplets, seqs, wait, open_kind, ctx):
     wait_name, wait_fu = wait
     all_sequences = not triplets
@@ -242,8 +269,7 @@ def _standard_yaku_and_fu(pair, triplets, seqs, wait, open_kind, ctx):
     pinfu = all_sequences and pair not in _yakuhai_kinds(ctx) and wait_name == "ryanmen"
 
     yaku: list[tuple[str, int]] = []
-    if ctx.riichi:
-        yaku.append(("立直", 1))
+    yaku.extend(_riichi_yaku(ctx))
     if ctx.tsumo:
         yaku.append(("門前清自摸和", 1))
     if _is_tanyao(pair, triplets, seqs):
@@ -288,8 +314,7 @@ def _chiitoi_yaku(counts, ctx):
     if sorted(c for c in counts if c) != [2] * 7:
         return None
     yaku = [("七対子", 2)]
-    if ctx.riichi:
-        yaku.append(("立直", 1))
+    yaku.extend(_riichi_yaku(ctx))
     if ctx.tsumo:
         yaku.append(("門前清自摸和", 1))
     if all(counts[kind] == 0 or kind not in TERMINAL_OR_HONOR for kind in range(KIND_COUNT)):
@@ -504,9 +529,10 @@ def _round_up_100(value: int) -> int:
 #   "戻り値": { "ctx": "ツモ和了の状況" },
 #   "補足": ["立直・ドラは含めない。対局エンジンが状態を持つようになったら、その値を使う"]
 # }
-def tsumo_context(seat: int, riichi: bool = False, dora: int = 0, open_tanyao: bool = True) -> Context:
-    return Context(riichi=riichi, tsumo=True, dealer=seat == 0, round_wind=0, seat_wind=seat, dora=dora,
-                   open_tanyao=open_tanyao)
+def tsumo_context(seat: int, riichi: bool = False, dora: int = 0, open_tanyao: bool = True,
+                  ippatsu: bool = False, double_riichi: bool = False) -> Context:
+    return Context(riichi=riichi, ippatsu=ippatsu, double_riichi=double_riichi, tsumo=True,
+                   dealer=seat == 0, round_wind=0, seat_wind=seat, dora=dora, open_tanyao=open_tanyao)
 
 
 # JSON-like comment
@@ -521,9 +547,10 @@ def tsumo_context(seat: int, riichi: bool = False, dora: int = 0, open_tanyao: b
 #   "戻り値": { "ctx": "ロン和了の状況" },
 #   "補足": ["門前のロンは符に10を加える（scoring の計算で扱う）"]
 # }
-def ron_context(seat: int, riichi: bool = False, dora: int = 0, open_tanyao: bool = True) -> Context:
-    return Context(riichi=riichi, tsumo=False, dealer=seat == 0, round_wind=0, seat_wind=seat, dora=dora,
-                   open_tanyao=open_tanyao)
+def ron_context(seat: int, riichi: bool = False, dora: int = 0, open_tanyao: bool = True,
+                ippatsu: bool = False, double_riichi: bool = False) -> Context:
+    return Context(riichi=riichi, ippatsu=ippatsu, double_riichi=double_riichi, tsumo=False,
+                   dealer=seat == 0, round_wind=0, seat_wind=seat, dora=dora, open_tanyao=open_tanyao)
 
 
 # JSON-like comment

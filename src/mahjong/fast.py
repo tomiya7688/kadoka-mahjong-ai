@@ -53,7 +53,7 @@ SEAT_COUNT = 4
 # }
 class FastRound:
     __slots__ = (
-        "wall", "counts", "discards", "turn", "draw_pos", "last_draw", "riichi", "result",
+        "wall", "counts", "discards", "turn", "draw_pos", "last_draw", "riichi", "ippatsu", "double_riichi", "calls", "result",
         "passed", "melds", "kans", "rinshan_pos", "reds", "discard_red", "rules",
     )
 
@@ -80,6 +80,9 @@ class FastRound:
         self.draw_pos = HAND_SIZE * SEAT_COUNT
         self.last_draw: int | None = None
         self.riichi = [False] * SEAT_COUNT
+        self.ippatsu = [False] * SEAT_COUNT
+        self.double_riichi = [False] * SEAT_COUNT
+        self.calls = 0
         self.result: tuple | None = None
         self.passed = [False] * SEAT_COUNT
         self.melds: list[tuple] = [() for _ in range(SEAT_COUNT)]
@@ -131,9 +134,14 @@ class FastRound:
             kind, declare = choose_open_discard(hand), False
         else:
             kind, declare = choose_discard(hand, self.last_draw, self.riichi[turn])
+        first_discard = not self.discards[turn]
         self._discard_tile(turn, kind)
         if declare:
             self.riichi[turn] = True
+            self.ippatsu[turn] = self.rules.ippatsu
+            self.double_riichi[turn] = first_discard and self.calls == 0 and self.rules.double_riichi
+        else:
+            self.ippatsu[turn] = False
         if not self.riichi[turn]:
             self.passed[turn] = False
         self.turn = (turn + 1) % SEAT_COUNT
@@ -160,6 +168,7 @@ class FastRound:
                 discarder, kind, self.melds, self.kans,
                 tuple(len(reds) for reds in self.reds), self.discard_red[discarder][-1],
                 open_tanyao=self.rules.open_tanyao,
+                ippatsu=self.ippatsu, double_riichi=self.double_riichi,
             )
             for seat in blocked:
                 self.passed[seat] = True
@@ -184,6 +193,9 @@ class FastRound:
                 self.reds[caller] = self.reds[caller] | {kind}
             self.turn = caller
             called = True
+            # 鳴きが入ると、一発は全ての家で消え、鳴きの回数が増える
+            self.calls += 1
+            self.ippatsu = [False] * SEAT_COUNT
             # 大明槓なら、嶺上牌を引いて和了を確かめる
             if option[0] == MELD_KAN:
                 self.kans += 1
@@ -225,6 +237,9 @@ class FastRound:
         self.counts[seat] = concealed
         self.melds[seat] = melds
         self.kans += 1
+        # 槓は鳴きと同じく、一発を消し、鳴きの回数を増やす
+        self.calls += 1
+        self.ippatsu = [False] * SEAT_COUNT
 
     # JSON-like comment
     # {
@@ -298,6 +313,7 @@ class FastRound:
         return ron_points(
             self.counts[seat], seat, kind, self.wall, self.riichi[seat], self.melds[seat], self.kans,
             len(self.reds[seat]), self.discard_red[discarder][-1], open_tanyao=self.rules.open_tanyao,
+            ippatsu=self.ippatsu[seat], double_riichi=self.double_riichi[seat],
         )
 
     # JSON-like comment
@@ -319,7 +335,8 @@ class FastRound:
         riichi = self.riichi[seat]
         dora = count_dora(full_counts(hand, self.melds[seat]), self.wall, riichi, self.kans)
         dora += len(self.reds[seat])
-        return tsumo_context(seat, riichi=riichi, dora=dora, open_tanyao=self.rules.open_tanyao)
+        return tsumo_context(seat, riichi=riichi, dora=dora, open_tanyao=self.rules.open_tanyao,
+                             ippatsu=self.ippatsu[seat], double_riichi=self.double_riichi[seat])
 
     # JSON-like comment
     # {

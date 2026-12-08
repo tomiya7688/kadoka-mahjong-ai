@@ -10,7 +10,7 @@ from dataclasses import dataclass
 # 既定のプリセットの名前（雀魂の段位戦）
 DEFAULT_PRESET = "jantama_ranked"
 # 設定ファイルで使える項目の名前（プリセットの名前は別に扱う）
-RULE_FIELDS = frozenset({"red_fives", "open_tanyao"})
+RULE_FIELDS = frozenset({"red_fives", "open_tanyao", "ippatsu", "double_riichi"})
 
 
 @dataclass(frozen=True)
@@ -20,12 +20,16 @@ class RuleSet:
     #   "責務": { "RuleSet": "対局のルールの設定（赤い5、喰いタン）を、変更しない値として保持する" },
     #   "フィールド": {
     #     "red_fives": "赤い5を使うか。真なら萬子・筒子・索子の5を各1枚ずつ赤い牌にする",
-    #     "open_tanyao": "喰いタン（鳴いた手の断么九）を役として認めるか"
+    #     "open_tanyao": "喰いタン（鳴いた手の断么九）を役として認めるか",
+    #     "ippatsu": "立直の一発を役として認めるか",
+    #     "double_riichi": "ダブル立直（第一打の立直で鳴きがない）を認めるか"
     #   },
     #   "補足": ["局の途中では変えない。局の開始時に、牌山と役の判定へ渡す"]
     # }
     red_fives: bool = True
     open_tanyao: bool = True
+    ippatsu: bool = True
+    double_riichi: bool = True
 
 
 # 代表的なプリセット。出典と状態は docs/features/rule-presets.md の表を正とする
@@ -81,4 +85,6 @@ def rules_from_dict(data: dict) -> RuleSet:
             raise ValueError(f"{field} は真か偽にする")
         values[field] = data[field]
     return RuleSet(red_fives=values.get("red_fives", base.red_fives),
-                   open_tanyao=values.get("open_tanyao", base.open_tanyao))
+                   open_tanyao=values.get("open_tanyao", base.open_tanyao),
+                   ippatsu=values.get("ippatsu", base.ippatsu),
+                   double_riichi=values.get("double_riichi", base.double_riichi))
