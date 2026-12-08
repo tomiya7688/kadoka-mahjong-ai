@@ -119,7 +119,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(f"判定: 目安に {args.target - total} 行足りません。")
         print("      台帳に、足りない理由（ブロッカー、または作業が無い理由）を書いてください。")
-        print("      新しい未着手（既存部分の改良を含む）を台帳へ足してから、組み直してください。")
+        print("      補充の材料は `python3 scripts/backlog_scan.py` で出せます（未実装・未確認の箇所）。")
+        print("      見積もり付きで未着手へ足してから、組み直してください（水増しで埋めない）。")
     return 0
 
 
