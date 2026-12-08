@@ -32,6 +32,8 @@ class Context:
     #     "riichi": "立直をしていれば真",
     #     "ippatsu": "立直の一発（立直後、鳴きなしで最初の自摸・ロン）なら真。立直を伴う",
     #     "double_riichi": "ダブル立直（第一打の立直で、鳴きがない）なら真。立直を伴い、立直の1翻の代わりに2翻とする",
+    #     "tenhou": "天和（親の配牌直後の自摸の和了）なら真。役満",
+    #     "chiihou": "地和（子の第一自摸で、親の第一打の後の和了）なら真。役満",
     #     "tsumo": "ツモ和了なら真（ロン和了なら偽）",
     #     "dealer": "親なら真",
     #     "round_wind": "場風（0が東、1が南、2が西、3が北）",
@@ -44,6 +46,8 @@ class Context:
     riichi: bool = False
     ippatsu: bool = False
     double_riichi: bool = False
+    tenhou: bool = False
+    chiihou: bool = False
     tsumo: bool = False
     dealer: bool = False
     round_wind: int = 0
@@ -101,6 +105,12 @@ def score_hand(counts: list[int] | tuple[int, ...], win_kind: int, ctx: Context)
         raise ValueError("手牌は14枚でなければなりません")
     if counts[win_kind] == 0:
         raise ValueError("和了牌が手牌にありません")
+
+    # 天和・地和は、和了の形であれば役満（符と翻を使わない）
+    if ctx.tenhou or ctx.chiihou:
+        if not _is_winning_shape(counts):
+            return None
+        return score_yakuman([("天和", 1) if ctx.tenhou else ("地和", 1)], ctx)
 
     # 役満があれば、通常の役より優先する（役満は符と翻を使わない）
     units = _yakuman_units(counts, win_kind, ctx)
@@ -530,9 +540,47 @@ def _round_up_100(value: int) -> int:
 #   "補足": ["立直・ドラは含めない。対局エンジンが状態を持つようになったら、その値を使う"]
 # }
 def tsumo_context(seat: int, riichi: bool = False, dora: int = 0, open_tanyao: bool = True,
-                  ippatsu: bool = False, double_riichi: bool = False) -> Context:
-    return Context(riichi=riichi, ippatsu=ippatsu, double_riichi=double_riichi, tsumo=True,
-                   dealer=seat == 0, round_wind=0, seat_wind=seat, dora=dora, open_tanyao=open_tanyao)
+                  ippatsu: bool = False, double_riichi: bool = False,
+                  tenhou: bool = False, chiihou: bool = False) -> Context:
+    return Context(riichi=riichi, ippatsu=ippatsu, double_riichi=double_riichi, tenhou=tenhou,
+                   chiihou=chiihou, tsumo=True, dealer=seat == 0, round_wind=0, seat_wind=seat, dora=dora,
+                   open_tanyao=open_tanyao)
+
+
+# JSON-like comment
+# {
+#   "責務": { "first_draw_flags": "最初の自摸の役満（天和・地和）の条件を、局の状態から求める" },
+#   "引数": {
+#     "turn": "手番の家（0が親）",
+#     "discards": "家ごとの捨て牌の列",
+#     "calls": "局の始めから今までの鳴きと槓の数"
+#   },
+#   "戻り値": { "flags": "(天和, 地和) の組" },
+#   "処理": [
+#     "天和は、親の配牌直後の自摸（捨て牌も鳴きも無い）",
+#     "地和は、子の第一自摸で、親の第一打だけが捨てられていて、鳴きも無い"
+#   ]
+# }
+def first_draw_flags(turn: int, discards, calls: int) -> tuple[bool, bool]:
+    if calls != 0:
+        return False, False
+    if turn == 0 and not any(discards):
+        return True, False
+    if turn == 1 and sum(len(d) for d in discards) == 1 and not discards[1]:
+        return False, True
+    return False, False
+
+
+# JSON-like comment
+# {
+#   "責務": { "_is_winning_shape": "手牌の枚数（14枚）が、和了の形（標準形または七対子）かを確かめる" },
+#   "引数": { "counts": "手牌の枚数（長さ34）" },
+#   "戻り値": { "ok": "和了の形なら真" }
+# }
+def _is_winning_shape(counts) -> bool:
+    if sorted(c for c in counts if c) == [2] * 7:
+        return True
+    return any(True for _ in _decompositions(tuple(counts)))
 
 
 # JSON-like comment

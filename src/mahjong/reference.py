@@ -23,7 +23,7 @@ from mahjong.open_hand import MELD_KAN
 from mahjong.policy import choose_discard
 from mahjong.rules import DEFAULT_RULES, RuleSet
 from mahjong.ron import ron_check, ron_points
-from mahjong.scoring import tsumo_context
+from mahjong.scoring import first_draw_flags, tsumo_context
 from mahjong.tiles import KIND_COUNT
 from mahjong.wall import DEAD_WALL_SIZE, build_wall, is_red_tile, tile_kind
 
@@ -433,10 +433,12 @@ def ron_score(state: RoundState, seat: int):
 # }
 def _tsumo_context(state: RoundState, counts: list[int]):
     riichi = state.riichi[state.turn]
+    tenhou, chiihou = first_draw_flags(state.turn, state.discards, state.calls)
     dora = count_dora(full_counts(counts, state.melds[state.turn]), state.wall, riichi, state.kans)
     dora += len(state.reds[state.turn])
     return tsumo_context(state.turn, riichi=riichi, dora=dora, open_tanyao=state.rules.open_tanyao,
-                         ippatsu=state.ippatsu[state.turn], double_riichi=state.double_riichi[state.turn])
+                         ippatsu=state.ippatsu[state.turn], double_riichi=state.double_riichi[state.turn],
+                         tenhou=tenhou, chiihou=chiihou)
 
 
 # JSON-like comment

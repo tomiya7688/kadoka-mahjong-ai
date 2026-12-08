@@ -21,7 +21,7 @@ from mahjong.open_hand import MELD_KAN
 from mahjong.policy import choose_discard
 from mahjong.ron import ron_check, ron_points
 from mahjong.rules import DEFAULT_RULES, RuleSet
-from mahjong.scoring import Score, tsumo_context
+from mahjong.scoring import Score, first_draw_flags, tsumo_context
 from mahjong.tiles import KIND_COUNT
 from mahjong.wall import DEAD_WALL_SIZE, build_wall, is_red_tile, tile_kind
 
@@ -335,8 +335,10 @@ class FastRound:
         riichi = self.riichi[seat]
         dora = count_dora(full_counts(hand, self.melds[seat]), self.wall, riichi, self.kans)
         dora += len(self.reds[seat])
+        tenhou, chiihou = first_draw_flags(seat, self.discards, self.calls)
         return tsumo_context(seat, riichi=riichi, dora=dora, open_tanyao=self.rules.open_tanyao,
-                             ippatsu=self.ippatsu[seat], double_riichi=self.double_riichi[seat])
+                             ippatsu=self.ippatsu[seat], double_riichi=self.double_riichi[seat],
+                             tenhou=tenhou, chiihou=chiihou)
 
     # JSON-like comment
     # {
