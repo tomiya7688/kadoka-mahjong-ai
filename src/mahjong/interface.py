@@ -14,6 +14,7 @@ from mahjong.hand import MAX_KANS, MAX_MELDS, call_options, own_kan_options, wai
 from mahjong.open_hand import MELD_CHI, MELD_KAN
 from mahjong.reference import RoundState, _tsumo_result as tsumo_result, _counts
 from mahjong.ron import ron_check
+from mahjong.state_view import window_actions as state_view_window_actions
 from mahjong.wall import DEAD_WALL_SIZE, tile_kind
 
 # 形式の版。形式を変えたときに増やす
@@ -125,33 +126,12 @@ def _can_declare_riichi(state: RoundState, seat: int, counts, kind: int) -> bool
 #   "引数": {
 #     "state": "打牌の後の局の状態",
 #     "seat": "行動する家",
-#     "discarder": "打牌した家",
-#     "kind": "打牌の種類"
+#     "discarder": "打牌した家"
 #   },
 #   "戻り値": { "actions": "行動の辞書の列" }
 # }
-def window_actions(state: RoundState, seat: int, discarder: int, kind: int) -> list[dict]:
-    if seat == discarder:
-        return []
-    actions: list[dict] = []
-    counts_all = [_counts(hand) for hand in state.hands]
-    red_counts = tuple(len(reds) for reds in state.reds)
-    seats, _blocked = ron_check(
-        counts_all, state.discards, state.riichi, state.passed, state.wall, discarder, kind,
-        state.melds, state.kans, red_counts, state.discard_red[discarder][-1],
-        open_tanyao=state.rules.open_tanyao, ippatsu=state.ippatsu, double_riichi=state.double_riichi,
-    )
-    if seat in seats:
-        actions.append({"type": ACTION_RON})
-    if not state.riichi[seat] and len(state.melds[seat]) < MAX_MELDS:
-        for meld, option_kind in call_options(counts_all[seat], kind):
-            if meld == MELD_KAN and state.kans >= MAX_KANS:
-                continue
-            if meld == MELD_CHI and seat != (discarder + 1) % len(state.hands):
-                continue
-            actions.append({"type": ACTION_CALL, "meld": meld, "kind": option_kind})
-    actions.append({"type": ACTION_PASS})
-    return actions
+def window_actions(state: RoundState, seat: int, discarder: int) -> list[dict]:
+    return list(state_view_window_actions(state, seat, discarder))
 
 
 # JSON-like comment

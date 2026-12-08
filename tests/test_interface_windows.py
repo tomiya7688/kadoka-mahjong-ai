@@ -57,7 +57,7 @@ def test_a_waiting_player_can_ron_on_another_players_discard() -> None:
     """
     state = _state((NOT_WINNING_13, WAITING_13, NOT_WINNING_13, NOT_WINNING_13), riichi=(False, True, False, False))
     state = replace(state, discards=((KAN_KIND,), (), (), ()), discard_red=((False,), (), (), ()), turn=1)
-    actions = window_actions(state, 1, 0, KAN_KIND)
+    actions = window_actions(state, 1, 0)
     assert {"type": ACTION_RON} in actions
     assert actions[-1] == {"type": ACTION_PASS}
 
@@ -70,7 +70,7 @@ def test_the_discarder_has_no_window_action() -> None:
     }
     """
     state = _state((NOT_WINNING_13,) * 4)
-    assert window_actions(state, 0, 0, 0) == []
+    assert window_actions(state, 0, 0) == []
 
 
 def test_pon_is_offered_when_two_matching_tiles_are_held() -> None:
@@ -83,7 +83,7 @@ def test_pon_is_offered_when_two_matching_tiles_are_held() -> None:
     hand = (KAN_KIND, KAN_KIND) + NO_KAN_TILES[:11]
     state = _state((NOT_WINNING_13, hand, NOT_WINNING_13, NOT_WINNING_13))
     state = replace(state, discards=((KAN_KIND,), (), (), ()), discard_red=((False,), (), (), ()), turn=1)
-    actions = window_actions(state, 1, 0, KAN_KIND)
+    actions = window_actions(state, 1, 0)
     assert {"type": ACTION_CALL, "meld": "p", "kind": KAN_KIND} in actions
 
 
@@ -98,8 +98,8 @@ def test_chi_is_offered_only_to_the_next_seat() -> None:
     hand = (2, 3) + NO_KAN_TILES[:11]
     state = _state((NOT_WINNING_13, hand, hand, NOT_WINNING_13))
     state = replace(state, discards=((KAN_KIND,), (), (), ()), discard_red=((False,), (), (), ()), turn=1)
-    next_seat = window_actions(state, 1, 0, KAN_KIND)
-    other_seat = window_actions(state, 2, 0, KAN_KIND)
+    next_seat = window_actions(state, 1, 0)
+    other_seat = window_actions(state, 2, 0)
     assert {"type": ACTION_CALL, "meld": "c", "kind": 2} in next_seat
     assert not any(action.get("meld") == "c" for action in other_seat)
 
