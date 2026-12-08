@@ -17,6 +17,7 @@ from mahjong.hand import (
     win_form,
     win_score,
 )
+from mahjong.nagashi import is_terminal_or_honor, nagashi_seats
 from mahjong.open_hand import MELD_KAN
 from mahjong.policy import choose_discard
 from mahjong.ron import ron_check, ron_points
@@ -53,7 +54,8 @@ SEAT_COUNT = 4
 # }
 class FastRound:
     __slots__ = (
-        "wall", "counts", "discards", "turn", "draw_pos", "last_draw", "riichi", "ippatsu", "double_riichi", "calls", "result",
+        "wall", "counts", "discards", "turn", "draw_pos", "last_draw", "riichi", "ippatsu", "double_riichi", "calls",
+        "nagashi", "result",
         "passed", "melds", "kans", "rinshan_pos", "reds", "discard_red", "rules",
     )
 
@@ -83,6 +85,7 @@ class FastRound:
         self.ippatsu = [False] * SEAT_COUNT
         self.double_riichi = [False] * SEAT_COUNT
         self.calls = 0
+        self.nagashi = [True] * SEAT_COUNT
         self.result: tuple | None = None
         self.passed = [False] * SEAT_COUNT
         self.melds: list[tuple] = [() for _ in range(SEAT_COUNT)]
@@ -106,7 +109,8 @@ class FastRound:
         # 王牌を除いた山が尽きていれば流局
         live_end = len(self.wall) - DEAD_WALL_SIZE
         if self.draw_pos >= live_end:
-            self.result = ("ryukyoku",)
+            seats = nagashi_seats(self.discards, self.nagashi)
+            self.result = ("nagashi", seats) if seats else ("ryukyoku",)
             return "ryukyoku"
         # 引いた牌を、現在の手番の枚数配列に加える
         tile = self.wall[self.draw_pos]
@@ -139,6 +143,8 @@ class FastRound:
             kind, declare = choose_discard(hand, self.last_draw, self.riichi[turn])
         first_discard = not self.discards[turn]
         self._discard_tile(turn, kind)
+        if not is_terminal_or_honor(kind):
+            self.nagashi[turn] = False
         if declare:
             self.riichi[turn] = True
             self.ippatsu[turn] = self.rules.ippatsu
@@ -199,6 +205,8 @@ class FastRound:
             # 鳴きが入ると、一発は全ての家で消え、鳴きの回数が増える
             self.calls += 1
             self.ippatsu = [False] * SEAT_COUNT
+            # 捨て牌が鳴かれたので、その家は流し満貫の条件を失う
+            self.nagashi[discarder] = False
             # 大明槓なら、嶺上牌を引いて和了を確かめる
             if option[0] == MELD_KAN:
                 self.kans += 1

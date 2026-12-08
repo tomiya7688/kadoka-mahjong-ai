@@ -19,6 +19,7 @@ from mahjong.hand import (
     win_form,
     win_score,
 )
+from mahjong.nagashi import is_terminal_or_honor, nagashi_seats
 from mahjong.open_hand import MELD_KAN
 from mahjong.policy import choose_discard
 from mahjong.rules import DEFAULT_RULES, RuleSet
@@ -86,6 +87,8 @@ class RoundState:
     double_riichi: tuple[bool, ...] = (False,) * SEAT_COUNT
     # 局の始めから今までの鳴きと加槓・暗槓の数（ダブル立直は、鳴きがないことが条件）
     calls: int = 0
+    # 家ごとの流し満貫の条件（么九牌だけを捨て、1枚も鳴かれていない）
+    nagashi: tuple[bool, ...] = (True,) * SEAT_COUNT
 
 
 # JSON-like comment
@@ -203,6 +206,10 @@ def discard(state: RoundState, kind: int, declare_riichi: bool = False) -> Round
     riichi = list(state.riichi)
     ippatsu = list(state.ippatsu)
     double_riichi = list(state.double_riichi)
+    # 么九牌以外を捨てた家は、流し満貫の条件を失う
+    nagashi = list(state.nagashi)
+    if not is_terminal_or_honor(kind):
+        nagashi[state.turn] = False
     # 立直の宣言では一発を付け、第一打で鳴きがなければダブル立直にする。それ以外の打牌は一発を消す
     first_discard = not state.discards[state.turn]
     if declare_riichi:
@@ -223,6 +230,7 @@ def discard(state: RoundState, kind: int, declare_riichi: bool = False) -> Round
         riichi=tuple(riichi),
         ippatsu=tuple(ippatsu),
         double_riichi=tuple(double_riichi),
+        nagashi=tuple(nagashi),
         passed=tuple(passed),
         reds=tuple(reds),
         discard_red=tuple(discard_red),
@@ -247,6 +255,10 @@ def play_turn(state: RoundState) -> tuple[RoundState, str]:
     # ツモできなければ山が尽きており、流局とする
     drawn, tile = draw(state)
     if tile is None:
+        # 流し満貫の家があれば、流局の結果にその家を入れる（支払いは精算で行う）
+        seats = nagashi_seats(state.discards, state.nagashi)
+        if seats:
+            return replace(state, result=("nagashi", seats)), "ryukyoku"
         return replace(state, result=("ryukyoku",)), "ryukyoku"
     turn = drawn.turn
     won = _tsumo_result(drawn, turn, tile)
@@ -335,7 +347,8 @@ def _resolve(state: RoundState, discarder: int, kind: int):
             reds[caller] = reds[caller] | {kind}
         # 鳴きが入ると、一発は全ての家で消え、鳴きの回数が増える
         state = replace(state, hands=tuple(hands), melds=tuple(all_melds), turn=caller, reds=tuple(reds),
-                        calls=state.calls + 1, ippatsu=(False,) * SEAT_COUNT)
+                        calls=state.calls + 1, ippatsu=(False,) * SEAT_COUNT,
+                        nagashi=tuple(ok and seat != discarder for seat, ok in enumerate(state.nagashi)))
         called = True
         # 大明槓なら、嶺上牌を引いて和了を確かめる
         if option[0] == MELD_KAN:

@@ -6,6 +6,7 @@
 from dataclasses import dataclass
 
 from mahjong.hand import waits
+from mahjong.nagashi import nagashi_payments
 
 # 立直棒の点数（立直の宣言のたびに1000点を供託する）
 RIICHI_DEPOSIT = 1000
@@ -65,6 +66,14 @@ def settle(result, hand_counts, riichi, scores, points, pot, melds=None) -> Sett
         if flag:
             pts[seat] -= RIICHI_DEPOSIT
     pot_total = pot + deposits * RIICHI_DEPOSIT
+
+    # 流し満貫は、他家からの満貫の自摸と同じ支払いをし、その後に流局の聴牌料を精算する
+    if result[0] == "nagashi":
+        for seat in result[1]:
+            for payer, amount in nagashi_payments(seat):
+                pts[payer] -= amount
+                pts[seat] += amount
+        result = ("ryukyoku",)
 
     kind = result[0]
     if kind == "tsumo":
