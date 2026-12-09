@@ -33,10 +33,20 @@
 | 操作の設定 | 選んだ行動を画面のクリックやキー入力に変換し、確認して実行する仕組み | [操作の設定](features/operation.md) | 提案 | 2026-12-03 |
 | ルールの設定 | 赤い5と喰いタンを設定で選ぶ。代表的なプリセット3つ（既定は雀魂の段位戦） | [ルールの設定とプリセット](features/rule-presets.md) | 提案 | 2026-12-06 |
 | AIの差し込み口 | 利用者が Python の関数で AI を書く仕組み。状態ビュー、向聴数・有効牌、AIの読み込みと検査 | [AIの差し込み口](features/ai-interface.md) | 実装済み（局の実行は未実装） | 2026-12-06 |
+| AIのリーグ | AI を登録し、ランダムや総当たりで対戦させ、成績を集計する（学習の相手と評価の基盤） | [AIのリーグ](features/ai-league.md) | 提案 | 2026-12-09 |
 | ネイティブ核（Rust） | 対局の核を Rust で書き、Python から呼ぶ。学習データの大量生成のため | [ネイティブ核の設計](features/native-core.md) | 実装中 | 2026-12-06 |
 | 麻雀ゲーム（対局の実行環境） | 組み込みと外部のAIで対戦し、CLIで高速に回す。観戦のGUI、対局の記録 | [麻雀ゲーム](features/mahjong-game.md) | 提案 | 2026-12-06 |
 | AIの接続（組み込みと外部） | 標準入出力でMJAI形式のイベントを送り、行動を返す。組み込みのrandomとeval | [AIの接続](features/game-ai-protocol.md) | 提案 | 2026-12-06 |
 | データ形式 | 色々な麻雀のデータ形式とMJAIの変換（コアはMJAIのみ。変換はアプリ側） | [データ形式](features/dataset-format.md) | 提案 | 2026-12-06 |
+| AIの提供（標準の接続方式） | 作ったAIを、MJAIの標準入出力・TCP、HTTPのJSON APIで使えるようにする | [AIの提供](features/ai-serving-api.md) | 提案 | 2026-12-06 |
+| AIの接続先（API） | 代表的なAPIを公開しているサービスへの接続（規約の確認を条件とする） | [AIの接続先](features/ai-connectors.md) | 提案 | 2026-12-06 |
+| Botzoneの和了と槓 | Botzone bot の8翻の和了と槓。番種計算は公式からの移植（オラクル照合は一部実施。試験牌姿と乱数の和了形は一致、花牌・副露の槓・特殊形は未照合）。Botzoneへの接続は未実装 | [Botzoneの和了と槓](features/botzone-fan-and-kan.md) | 一部実装 | 2026-12-06 |
+
+## 作業の進め方
+
+- [残りの作業の台帳](process/backlog.md)：止める前に必ず確認する。
+
+- [作業の単位の基準（1ターンの大きさ、報告の形）](process/work-unit.md)
 
 ## 判断記録
 
@@ -59,6 +69,10 @@
   - [ADR-0016: 認識・シミュレータ・AIの入出力・データセットを、麻雀の標準形式（MJAI 形式）で統一する](decisions/0016-mjai-shared-format.md)
   - [ADR-0017: 麻雀のデータ形式は、共通の内部形式を介して自動で相互変換する](decisions/0017-dataset-format-registry.md)（一部置換）
   - [ADR-0018: コアは MJAI 形式だけを扱い、他形式の変換はアプリ側で受け持つ](decisions/0018-converter-in-app-layer.md)
+  - [ADR-0019: 作った AI は、標準の麻雀の接続方式で使えるようにする](decisions/0019-ai-serving-apis.md)
+  - [ADR-0022: AIは認識・判断・操作を一つにしたパッケージとし、評価と学習の方法を部品として組み合わせる](decisions/0022-ai-package-and-components.md)
+  - [ADR-0021: 提供の境界の差し込み口は、MJAI から作れる卓の状態（TableView）に統一する](decisions/0021-table-view-policy-interface.md)
+  - [ADR-0020: 認識と操作は汎用の経路として常に用意し、API の経路を追加で用意する](decisions/0020-public-api-connectors.md)
 
 ## 未作成の文書（予定）
 

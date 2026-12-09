@@ -8,7 +8,8 @@
 from dataclasses import dataclass, field
 
 from mahjong.dora import indicator_kinds
-from mahjong.hand import meld_tile_kinds
+from mahjong.hand import MAX_KANS, MAX_MELDS, call_options, meld_tile_kinds
+from mahjong.open_hand import MELD_CHI, MELD_KAN
 from mahjong.reference import SEAT_COUNT, RoundState, _counts, tsumo_score
 from mahjong.ron import ron_check
 from mahjong.shanten import discard_shanten, shanten, ukeire, waits
@@ -147,16 +148,47 @@ def _legal_actions(state: RoundState, seat: int, discarder: int | None) -> tuple
         if state.last_draw is not None and tsumo_score(state) is not None:
             actions.append({"type": "tsumo"})
         return tuple(actions)
-    # ロンの窓: 捨てられた牌で、この家がロンできるかを確かめる
+    return window_actions(state, seat, discarder)
+
+
+# JSON-like comment
+# {
+#   "責務": { "window_actions": "他家の捨て牌に対して、この家ができる行動（ロン、副露、見送り）を並べる" },
+#   "処理": [
+#     "捨てた家自身には行動がない",
+#     "ロンできるなら、ロンを並べる（立直中・副露が多い家の制限は ron_check に従う）",
+#     "立直中でなく、副露が上限未満なら、ポン・大明槓・チー（次の家だけ）を並べる",
+#     "最後に見送りを並べる"
+#   ],
+#   "引数": {
+#     "state": "局の状態（捨て牌を含む）",
+#     "seat": "行動する家",
+#     "discarder": "捨てた家"
+#   },
+#   "戻り値": { "actions": "行動の辞書の列（ロン、副露、見送りの順）" },
+#   "補足": ["状態ビューの窓と、インターフェースの窓は、この関数を共有する"]
+# }
+def window_actions(state: RoundState, seat: int, discarder: int) -> tuple:
+    if seat == discarder:
+        return ()
     kind = state.discards[discarder][-1]
     counts_all = [_counts(hand) for hand in state.hands]
+    red_counts = tuple(len(reds) for reds in state.reds)
     seats, _ = ron_check(
-        counts_all, state.discards, state.riichi, state.passed, state.wall,
-        discarder, kind, state.melds, state.kans,
-        tuple(len(reds) for reds in state.reds), state.discard_red[discarder][-1],
-        open_tanyao=state.rules.open_tanyao,
+        counts_all, state.discards, state.riichi, state.passed, state.wall, discarder, kind,
+        state.melds, state.kans, red_counts, state.discard_red[discarder][-1],
+        open_tanyao=state.rules.open_tanyao, ippatsu=state.ippatsu, double_riichi=state.double_riichi,
     )
-    actions = [{"type": "ron"}] if seat in seats else []
+    actions: list[dict] = []
+    if seat in seats:
+        actions.append({"type": "ron"})
+    if not state.riichi[seat] and len(state.melds[seat]) < MAX_MELDS:
+        for meld, option_kind in call_options(counts_all[seat], kind):
+            if meld == MELD_KAN and state.kans >= MAX_KANS:
+                continue
+            if meld == MELD_CHI and seat != (discarder + 1) % SEAT_COUNT:
+                continue
+            actions.append({"type": "call", "meld": meld, "kind": option_kind})
     actions.append({"type": "pass"})
     return tuple(actions)
 

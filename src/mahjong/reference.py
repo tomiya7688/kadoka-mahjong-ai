@@ -4,6 +4,7 @@
 """
 
 from dataclasses import dataclass, replace
+from typing import Callable
 
 from mahjong.dora import count_dora
 from mahjong.hand import (
@@ -19,11 +20,12 @@ from mahjong.hand import (
     win_form,
     win_score,
 )
-from mahjong.open_hand import MELD_KAN
+from mahjong.nagashi import is_terminal_or_honor, nagashi_seats
+from mahjong.open_hand import MELD_CHI, MELD_KAN
 from mahjong.policy import choose_discard
 from mahjong.rules import DEFAULT_RULES, RuleSet
 from mahjong.ron import ron_check, ron_points
-from mahjong.scoring import tsumo_context
+from mahjong.scoring import first_draw_flags, tsumo_context
 from mahjong.tiles import KIND_COUNT
 from mahjong.wall import DEAD_WALL_SIZE, build_wall, is_red_tile, tile_kind
 
@@ -81,6 +83,13 @@ class RoundState:
     reds: tuple[frozenset, ...] = (frozenset(),) * SEAT_COUNT
     discard_red: tuple[tuple[bool, ...], ...] = ((),) * SEAT_COUNT
     rules: RuleSet = DEFAULT_RULES
+    # 家ごとの一発（立直後、鳴きなしで最初の自摸・ロンまで）と、ダブル立直
+    ippatsu: tuple[bool, ...] = (False,) * SEAT_COUNT
+    double_riichi: tuple[bool, ...] = (False,) * SEAT_COUNT
+    # 局の始めから今までの鳴きと加槓・暗槓の数（ダブル立直は、鳴きがないことが条件）
+    calls: int = 0
+    # 家ごとの流し満貫の条件（么九牌だけを捨て、1枚も鳴かれていない）
+    nagashi: tuple[bool, ...] = (True,) * SEAT_COUNT
 
 
 # JSON-like comment
@@ -91,6 +100,10 @@ class RoundState:
 #   "戻り値": { "state": "配牌直後の局の状態" },
 #   "補足": ["親は最初のツモで14枚目を引く"]
 # }
+# 判断関数: (局の状態, 判断する家, 捨て牌の家か None（自分の手番）) から、行動の辞書を返す
+Decide = Callable[[RoundState, int, int | None], dict]
+
+
 def start_round(seed: int, rules: RuleSet = DEFAULT_RULES) -> RoundState:
     # 牌山を作り（赤い5の設定に従う）、先頭から13枚ずつ配る
     wall = build_wall(seed, rules.red_fives)
@@ -196,8 +209,20 @@ def discard(state: RoundState, kind: int, declare_riichi: bool = False) -> Round
     discard_red = list(state.discard_red)
     discard_red[state.turn] = discard_red[state.turn] + (red_discarded,)
     riichi = list(state.riichi)
+    ippatsu = list(state.ippatsu)
+    double_riichi = list(state.double_riichi)
+    # 么九牌以外を捨てた家は、流し満貫の条件を失う
+    nagashi = list(state.nagashi)
+    if not is_terminal_or_honor(kind):
+        nagashi[state.turn] = False
+    # 立直の宣言では一発を付け、第一打で鳴きがなければダブル立直にする。それ以外の打牌は一発を消す
+    first_discard = not state.discards[state.turn]
     if declare_riichi:
         riichi[state.turn] = True
+        ippatsu[state.turn] = state.rules.ippatsu
+        double_riichi[state.turn] = first_discard and state.calls == 0 and state.rules.double_riichi
+    else:
+        ippatsu[state.turn] = False
     passed = list(state.passed)
     if not riichi[state.turn]:
         passed[state.turn] = False
@@ -208,6 +233,9 @@ def discard(state: RoundState, kind: int, declare_riichi: bool = False) -> Round
         turn=(state.turn + 1) % SEAT_COUNT,
         last_draw=None,
         riichi=tuple(riichi),
+        ippatsu=tuple(ippatsu),
+        double_riichi=tuple(double_riichi),
+        nagashi=tuple(nagashi),
         passed=tuple(passed),
         reds=tuple(reds),
         discard_red=tuple(discard_red),
@@ -228,21 +256,41 @@ def discard(state: RoundState, kind: int, declare_riichi: bool = False) -> Round
 #   "戻り値": { "state": "手番の処理後の状態", "event": "tsumo、ron、ryukyoku、discard、call のいずれか" },
 #   "補足": ["call は他家の捨て牌に副露があった場合で、最後に捨てた家が次の手番になる"]
 # }
-def play_turn(state: RoundState) -> tuple[RoundState, str]:
+def play_turn(state: RoundState, decide: Decide | None = None) -> tuple[RoundState, str]:
     # ツモできなければ山が尽きており、流局とする
     drawn, tile = draw(state)
     if tile is None:
+        # 流し満貫の家があれば、流局の結果にその家を入れる（支払いは精算で行う）
+        seats = nagashi_seats(state.discards, state.nagashi)
+        if seats:
+            return replace(state, result=("nagashi", seats)), "ryukyoku"
         return replace(state, result=("ryukyoku",)), "ryukyoku"
     turn = drawn.turn
-    won = _tsumo_result(drawn, turn, tile)
-    if won is not None:
-        return won, "tsumo"
+    # 判断関数が無ければ、和了できる自摸は必ず和了する（既定の動き）
+    if decide is None:
+        won = _tsumo_result(drawn, turn, tile)
+        if won is not None:
+            return won, "tsumo"
+    # 判断関数には、同じ状態で一度だけ聞く（自摸の答えと、打牌の答えを同じ答えから得る）
+    first_answer = None
+    if decide is not None:
+        first_answer = decide(drawn, turn, None)
+        if first_answer["type"] == "tsumo":
+            won = _tsumo_result(drawn, turn, tile)
+            if won is None:
+                raise RuntimeError("自摸和了が選ばれたが、和了の形になっていない")
+            return won, "tsumo"
     # 加槓・暗槓を、できる限り行う（嶺上牌を引いて、和了を確かめる）
     current = drawn
     while current.kans < MAX_KANS:
         options = own_kan_options(_counts(current.hands[turn]), current.melds[turn])
         if not options:
             break
+        # 加槓なら、他家が搶槓（ロン）できるかを先に調べる
+        if options[0][0] == MELD_KAN:
+            current, robbed = _added_kan_robbed(current, turn, options[0][1])
+            if robbed:
+                return current, "ron"
         current = _own_kan(current, turn, options[0])
         if _four_kan_abort(current):
             return replace(current, result=("ryukyoku",)), "ryukyoku"
@@ -252,12 +300,62 @@ def play_turn(state: RoundState) -> tuple[RoundState, str]:
             return won, "tsumo"
     counts = _counts(current.hands[turn])
     melds = current.melds[turn]
-    # 副露した家は、単純な規則で捨てる（立直はできない）
-    if melds:
+    if decide is not None:
+        # 判断関数の打牌を使う（立直の宣言はこの経路では行わない）。槓で状態が変わった時だけ、聞き直す
+        answer = first_answer if current is drawn else decide(current, turn, None)
+        kind, declare = _chosen_discard(answer), False
+    elif melds:
+        # 副露した家は、単純な規則で捨てる（立直はできない）
         kind, declare = choose_open_discard(counts), False
     else:
         kind, declare = choose_discard(counts, current.last_draw, current.riichi[turn])
-    return _resolve(discard(current, kind, declare), turn, kind)
+    return _resolve(discard(current, kind, declare), turn, kind, decide)
+
+
+# JSON-like comment
+# {
+#   "責務": { "_others_in_order": "捨てた家の次から順に、他の3家の座席を返す（鳴きの優先順と同じ順）" },
+#   "引数": { "discarder": "捨てた家の座席" },
+#   "戻り値": { "seats": "他家の座席の列（長さ3）" }
+# }
+def _others_in_order(discarder: int) -> list[int]:
+    return [(discarder + offset) % SEAT_COUNT for offset in range(1, SEAT_COUNT)]
+
+
+# JSON-like comment
+# {
+#   "責務": { "_chosen_discard": "判断関数の答えから、打牌の種類を取り出す" },
+#   "処理": ["打牌の辞書なら、その種類を返す", "それ以外は、合法でない答えとして例外にする"],
+#   "引数": { "action": "判断関数が返した行動の辞書" },
+#   "戻り値": { "kind": "打牌の種類" },
+#   "エラー": { "RuntimeError": "打牌以外の行動が返された" }
+# }
+def _chosen_discard(action: dict) -> int:
+    if action.get("type") != "discard":
+        raise RuntimeError(f"打牌を選ぶ場面で、打牌以外が返された: {action}")
+    return action["kind"]
+
+
+# JSON-like comment
+# {
+#   "責務": { "_chosen_call": "他家の答えから、副露を選んだ家と副露を取り出す（ポン・大明槓をチーより先にする）" },
+#   "処理": ["捨てた家の次の家から順に、副露の答えを集める", "見送りは飛ばす", "ポン・大明槓があればそれを、無ければチーを選ぶ（同じ順位は座席の順）", "副露が無ければ None"],
+#   "引数": {
+#     "answers": "座席から、判断関数の答え（行動の辞書）への対応",
+#     "discarder": "捨てた家の座席"
+#   },
+#   "戻り値": { "choice": "(副露する家, (型, 番号)) の組、または None" }
+# }
+def _chosen_call(answers: dict, discarder: int):
+    calls = []
+    for seat in _others_in_order(discarder):
+        action = answers[seat]
+        if action["type"] == "call":
+            calls.append((seat, (action["meld"], action["kind"])))
+    if not calls:
+        return None
+    # ポン・大明槓はチーより先に選ぶ（同じ順位なら、座席の順で先の家）
+    return min(calls, key=lambda call: 1 if call[1][0] == MELD_CHI else 0)
 
 
 # JSON-like comment
@@ -273,11 +371,12 @@ def play_turn(state: RoundState) -> tuple[RoundState, str]:
 #   "引数": {
 #     "state": "捨てた後の局の状態",
 #     "discarder": "捨てた家",
-#     "kind": "捨てた牌の種類"
+#     "kind": "捨てた牌の種類",
+#     "decide": "判断関数（None なら既定の規則で選ぶ）。窓のロンと副露を、各家の答えで決める"
 #   },
 #   "戻り値": { "state": "判定後の状態", "event": "ron、ryukyoku、tsumo、call、discard のいずれか" }
 # }
-def _resolve(state: RoundState, discarder: int, kind: int):
+def _resolve(state: RoundState, discarder: int, kind: int, decide: Decide | None = None):
     called = False
     while True:
         counts_all = [_counts(hand) for hand in state.hands]
@@ -286,20 +385,39 @@ def _resolve(state: RoundState, discarder: int, kind: int):
             counts_all, state.discards, state.riichi, state.passed, state.wall,
             discarder, kind, state.melds, state.kans, red_counts, state.discard_red[discarder][-1],
             open_tanyao=state.rules.open_tanyao,
+            ippatsu=state.ippatsu, double_riichi=state.double_riichi,
         )
         # フリテンで見逃した家は、同巡（立直中は局の終わり）までロンできない
         passed = list(state.passed)
         for seat in blocked:
             passed[seat] = True
         state = replace(state, passed=tuple(passed))
+        answers: dict[int, dict] = {}
+        if decide is not None:
+            # 判断関数の答えを、他家ごとに一度だけ求める（ロンの候補と副露の候補）
+            answers = {
+                seat: decide(state, seat, discarder)
+                for seat in _others_in_order(discarder)
+            }
+            ron_seats = [seat for seat in seats if answers[seat]["type"] == "ron"]
+            # 候補のロンを見送った家は、同巡のフリテンとする
+            passed = list(state.passed)
+            for seat in seats:
+                if seat not in ron_seats:
+                    passed[seat] = True
+            state = replace(state, passed=tuple(passed))
+            seats = ron_seats
         if len(seats) == SEAT_COUNT - 1:
             return replace(state, result=("ryukyoku",)), "ryukyoku"
         if seats:
             return replace(state, result=("ron", tuple(seats), discarder)), "ron"
-        choice = choose_call(
-            counts_all, state.melds, state.riichi, discarder, kind,
-            kan_allowed=state.kans < MAX_KANS,
-        )
+        if decide is None:
+            choice = choose_call(
+                counts_all, state.melds, state.riichi, discarder, kind,
+                kan_allowed=state.kans < MAX_KANS,
+            )
+        else:
+            choice = _chosen_call(answers, discarder)
         if choice is None:
             return state, ("call" if called else "discard")
         caller, option = choice
@@ -312,7 +430,10 @@ def _resolve(state: RoundState, discarder: int, kind: int):
         reds = list(state.reds)
         if state.discard_red[discarder][-1]:
             reds[caller] = reds[caller] | {kind}
-        state = replace(state, hands=tuple(hands), melds=tuple(all_melds), turn=caller, reds=tuple(reds))
+        # 鳴きが入ると、一発は全ての家で消え、鳴きの回数が増える
+        state = replace(state, hands=tuple(hands), melds=tuple(all_melds), turn=caller, reds=tuple(reds),
+                        calls=state.calls + 1, ippatsu=(False,) * SEAT_COUNT,
+                        nagashi=tuple(ok and seat != discarder for seat, ok in enumerate(state.nagashi)))
         called = True
         # 大明槓なら、嶺上牌を引いて和了を確かめる
         if option[0] == MELD_KAN:
@@ -324,7 +445,10 @@ def _resolve(state: RoundState, discarder: int, kind: int):
             if won is not None:
                 return won, "tsumo"
         # 鳴いた家が、続けて打牌する（ツモはしない）
-        kind = choose_open_discard(_counts(state.hands[caller]))
+        if decide is None:
+            kind = choose_open_discard(_counts(state.hands[caller]))
+        else:
+            kind = _chosen_discard(decide(state, caller, None))
         state = discard(state, kind)
         discarder = caller
 
@@ -341,7 +465,40 @@ def _own_kan(state: RoundState, turn: int, option) -> RoundState:
     hands[turn] = _hand_tuple(concealed)
     all_melds = list(state.melds)
     all_melds[turn] = melds
-    return replace(state, hands=tuple(hands), melds=tuple(all_melds), kans=state.kans + 1)
+    # 槓は鳴きと同じく、一発を消し、鳴きの回数を増やす
+    return replace(state, hands=tuple(hands), melds=tuple(all_melds), kans=state.kans + 1,
+                   calls=state.calls + 1, ippatsu=(False,) * SEAT_COUNT)
+
+
+# JSON-like comment
+# {
+#   "責務": { "_added_kan_robbed": "加槓の牌で、他家がロンできるか（搶槓）を調べる" },
+#   "処理": [
+#     "加槓の牌を他家の手牌に加えて、和了の形と役を調べる（フリテンは見逃し扱い）",
+#     "3家がロンできるなら流局、1〜2家なら、その家へのロンの結果にする（加槓は行わない）",
+#     "搶槓の結果は4番目の要素に牌の種類を持つ（採点で、捨て牌の代わりに使う）"
+#   ],
+#   "引数": { "state": "加槓の前の局の状態", "turn": "加槓をする家", "kind": "加槓の牌の種類" },
+#   "戻り値": { "state": "見逃しか、搶槓の結果を入れた局の状態", "robbed": "搶槓で局が終わるなら真" },
+#   "補足": ["暗槓は搶槓にならない（国士無双の搶槓は対象外）"]
+# }
+def _added_kan_robbed(state: RoundState, turn: int, kind: int):
+    counts_all = [_counts(hand) for hand in state.hands]
+    red_counts = tuple(len(reds) for reds in state.reds)
+    seats, blocked = ron_check(
+        counts_all, state.discards, state.riichi, state.passed, state.wall, turn, kind,
+        state.melds, state.kans, red_counts, False, open_tanyao=state.rules.open_tanyao,
+        ippatsu=state.ippatsu, double_riichi=state.double_riichi,
+    )
+    passed = list(state.passed)
+    for seat in blocked:
+        passed[seat] = True
+    state = replace(state, passed=tuple(passed))
+    if len(seats) == SEAT_COUNT - 1:
+        return replace(state, result=("ryukyoku",)), True
+    if seats:
+        return replace(state, result=("ron", tuple(seats), turn, kind)), True
+    return state, False
 
 
 # JSON-like comment
@@ -397,10 +554,15 @@ def ron_score(state: RoundState, seat: int):
     if state.result is None or state.result[0] != "ron" or seat not in state.result[1]:
         return None
     discarder = state.result[2]
-    kind = state.discards[discarder][-1]
+    # 搶槓なら、和了の牌は加槓の牌（4番目の要素）で、赤い5は数えない
+    if len(state.result) > 3:
+        kind, win_red = state.result[3], False
+    else:
+        kind, win_red = state.discards[discarder][-1], state.discard_red[discarder][-1]
     return ron_points(
         _counts(state.hands[seat]), seat, kind, state.wall, state.riichi[seat], state.melds[seat], state.kans,
-        len(state.reds[seat]), state.discard_red[discarder][-1], open_tanyao=state.rules.open_tanyao,
+        len(state.reds[seat]), win_red, open_tanyao=state.rules.open_tanyao,
+        ippatsu=state.ippatsu[seat], double_riichi=state.double_riichi[seat],
     )
 
 
@@ -412,9 +574,12 @@ def ron_score(state: RoundState, seat: int):
 # }
 def _tsumo_context(state: RoundState, counts: list[int]):
     riichi = state.riichi[state.turn]
+    tenhou, chiihou = first_draw_flags(state.turn, state.discards, state.calls)
     dora = count_dora(full_counts(counts, state.melds[state.turn]), state.wall, riichi, state.kans)
     dora += len(state.reds[state.turn])
-    return tsumo_context(state.turn, riichi=riichi, dora=dora, open_tanyao=state.rules.open_tanyao)
+    return tsumo_context(state.turn, riichi=riichi, dora=dora, open_tanyao=state.rules.open_tanyao,
+                         ippatsu=state.ippatsu[state.turn], double_riichi=state.double_riichi[state.turn],
+                         tenhou=tenhou, chiihou=chiihou)
 
 
 # JSON-like comment

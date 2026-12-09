@@ -21,8 +21,10 @@
   - `dora_indicators`、`ura_indicators`: 表示牌（槓の数に応じて増える）。
   - `wall_left`: 山の残り枚数。
   - `result`: 局の結果（進行中は null）。
-- 行動（`action`）: `{"type": "discard", "kind": 0〜33, "riichi": 真偽}`、`tsumo`、`ron`、`pass` のいずれか。
-- 合法な行動の一覧（`legal_actions`）: 手番の家の打牌。ツモ・ロン・副露の窓は未対応。
+- 行動（`action`）: `{"type": "discard", "kind": 0〜33, "riichi": 真偽}`、`tsumo`、`ron`、`pass`、`call`（`meld` は `p`・`c`・`k`、`kind` は牌の種類または順子の中の牌）、`kan`（`meld` は `k`・`a`、`kind` は牌の種類）のいずれか。
+- 合法な行動の一覧（`legal_actions`）: 手番の家の、打牌（立直の宣言を含む）、自摸和了、加槓・暗槓。立直は、門前で、山が4枚以上残り、打牌の後に聴牌になるときだけ。
+- 他家の打牌に対する窓（`window_actions`）: その家のロン、ポン・チー・大明槓、見逃し（`pass`）。立直中の家と副露が4つの家は鳴けない。チーは打牌した家の次の家だけ。
+- 局の実行: `round_runner.run_round` で、AIの行動により局を最後まで回せる（参照経路のみ。立直の宣言と自分の手番の槓は内蔵の方針のまま）。
 - 検査: 行動は合法な一覧にあるかを確かめる（`action_is_legal`）。形式が正しくない行動は読み込みで拒否する（`load_action`）。
 
 ## 例
