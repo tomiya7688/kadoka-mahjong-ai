@@ -16,6 +16,8 @@ from mahjong_app.fan_tiles import (
     PACK_TYPE_PUNG,
     WIN_FLAG_DISCARD,
     WIN_FLAG_SELF_DRAWN,
+    WIN_FLAG_4TH_TILE,
+    WIN_FLAG_ABOUT_KONG,
     WIN_FLAG_WALL_LAST,
     make_pack,
 )
@@ -172,6 +174,12 @@ class _Table:
         self.flowers = 0
         # 各座席の山の残り枚数（審判は槓の前に、自分と次の座席の山が空でないことを求める）
         self.wall = [0, 0, 0, 0]
+        # 卓に見えている各牌の枚数（審判の shownTile に当たる。打牌・副露を数え、自分の手牌は数えない）
+        self.shown = [0] * KIND_COUNT
+        # 直前の打牌（他家の明槓は、直前の打牌を副露にするため）。山から引いた後は None
+        self.last_discard = None
+        # 自分が直前に槓をした（次の自摸が嶺上牌になる）
+        self.after_own_kong = False
 
     # JSON-like comment
     # {
@@ -207,30 +215,43 @@ class _Table:
         if code == "2":
             self.counts[tile_kind_of(parts[1])] += 1
             self.wall[self.me] -= 1
+            # 自分の槓の後の自摸は嶺上牌（嶺上開花の標記）。この自摸で、直前の槓の記録は消費する
+            about_kong = self.after_own_kong
+            self.after_own_kong = False
+            self.last_discard = None
             if not is_current:
                 self._apply_own_response(response, None)
                 return None
             if sum(self.counts) + 3 * self.fixed > INITIAL_HAND_SIZE + 1:
                 raise ValueError("手牌の枚数が多すぎる")
             # 自摸の和了なら、打牌せず和了する
-            if self._is_win(tile_kind_of(parts[1]), self_drawn=True, actor=self.me):
+            if self._is_win(tile_kind_of(parts[1]), self_drawn=True, actor=self.me, about_kong=about_kong):
                 return "HU"
             # 槓をした方が向聴数が悪くならないなら、槓をする
             kong = self._own_kong_response(tile_kind_of(parts[1]))
             if kong is not None:
+                self.after_own_kong = True
                 return kong
             after = discard_shanten(self.counts, self.fixed)
             kind = min(after, key=lambda k: (after[k], k))
             return f"PLAY {tile_name_of(kind)}"
         if code == "3" and len(parts) >= 3 and parts[2] == "DRAW":
-            # 他家の引き牌（山から1枚減る）
+            # 他家の引き牌（山から1枚減る）。直前の打牌は、もう明槓の対象にならない
             self.wall[int(parts[1])] -= 1
+            self.last_discard = None
             return PASS if is_current else None
         if code == "3" and len(parts) >= 3 and parts[2] in ("GANG", "BUGANG"):
-            # 他家の槓。他家の補槓だけ、自分が和了（抢槓）できるか判定する
-            if is_current and parts[2] == "BUGANG" and int(parts[1]) != self.me \
-                    and self._is_win(tile_kind_of(parts[3]), self_drawn=False, actor=int(parts[1])):
-                return "HU"
+            # 槓の通知。補槓は、ポンの3枚に1枚加わって見えている枚数が4になる（審判と同じ順）
+            if parts[2] == "BUGANG":
+                kind = tile_kind_of(parts[3])
+                self.shown[kind] += 1
+                if is_current and int(parts[1]) != self.me \
+                        and self._is_win(kind, self_drawn=False, actor=int(parts[1]), about_kong=True):
+                    return "HU"
+            elif self.last_discard is not None:
+                # 明槓は、直前の他家の打牌（3枚と合わせて4枚）。暗槓は牌名が無く、見えない
+                self.shown[self.last_discard] += 3
+                self.last_discard = None
             return PASS if is_current else None
         if code == "3" and len(parts) >= 4 and parts[2] == "BUHUA":
             # 花牌の通知。自分の花牌なら数える
@@ -240,17 +261,47 @@ class _Table:
             return PASS if is_current else None
         if code == "3" and len(parts) >= 4 and parts[2] == "PLAY" and int(parts[1]) != self.me:
             claimed = tile_kind_of(parts[3])
+            # 審判は、打牌を見えた枚数に数えるのは全員が鳴かなかった後。ロンの判定は、数える前の枚数で行う
+            before = self.shown[claimed]
+            if is_current and self._is_win(claimed, self_drawn=False, actor=int(parts[1]), visible=before):
+                return "HU"
+            self.shown[claimed] += 1
+            self.last_discard = claimed
             if is_current:
-                # 他家の打牌でロンできるなら和了する
-                if self._is_win(claimed, self_drawn=False, actor=int(parts[1])):
-                    return "HU"
                 return self._claim_or_pass(int(parts[1]), claimed)
             self._apply_own_response(response, claimed)
             return None
+        if code == "3" and len(parts) >= 4 and parts[2] == "PENG":
+            # ポンは、打牌（既に1枚数えてある）と手牌の2枚で、見えた枚数が3になる
+            self.shown[tile_kind_of(parts[3])] += 2
+            return self._pass_or_none(is_current, response, None)
+        if code == "3" and len(parts) >= 5 and parts[2] == "CHI":
+            # チーは、順子の3枚を見えた枚数に数える（打牌は既に1枚数えてある）
+            discarded = tile_kind_of(parts[4])
+            for kind in _sequence_of(tile_kind_of(parts[3])):
+                if kind != discarded:
+                    self.shown[kind] += 1
+            return self._pass_or_none(is_current, response, None)
         if not is_current:
             self._apply_own_response(response, None)
             return None
         return PASS
+
+    def _pass_or_none(self, is_current: bool, response, claimed):
+        # JSON-like comment
+        # {
+        #   "責務": { "_pass_or_none": "他家の通知に対する応答を決める（今の要求なら PASS、過去なら自分の応答を反映する）" },
+        #   "引数": {
+        #     "is_current": "今の要求なら真",
+        #     "response": "その要求への過去の応答（今の要求なら None）",
+        #     "claimed": "鳴いた対象の打牌の種類（使わない場合は None）"
+        #   },
+        #   "戻り値": { "answer": "今の要求なら PASS、過去なら None" }
+        # }
+        if is_current:
+            return PASS
+        self._apply_own_response(response, claimed)
+        return None
 
     # JSON-like comment
     # {
@@ -271,6 +322,9 @@ class _Table:
         parts = response.split()
         if parts[0] == "PLAY":
             self.counts[tile_kind_of(parts[1])] -= 1
+            # 自分の打牌は、審判の通知に含まれないため、ここで見えた枚数に数える
+            self.shown[tile_kind_of(parts[1])] += 1
+            self.last_discard = tile_kind_of(parts[1])
         elif parts[0] == "PENG":
             self.counts[claimed] -= 2
             self.counts[tile_kind_of(parts[1])] -= 1
@@ -299,6 +353,9 @@ class _Table:
             kind = tile_kind_of(parts[1])
             self.counts[kind] -= 1
             self.packs = [(PACK_TYPE_KONG, k) if (t, k) == (PACK_TYPE_PUNG, kind) else (t, k) for t, k in self.packs]
+        if parts[0] in ("GANG", "BUGANG"):
+            # 自分が槓をした後の自摸は嶺上牌
+            self.after_own_kong = True
 
     def _own_kong_response(self, drawn: int):
         # JSON-like comment
@@ -332,17 +389,22 @@ class _Table:
                     return f"BUGANG {tile_name_of(kind)}"
         return None
 
-    def _is_win(self, kind: int, self_drawn: bool, actor: int) -> bool:
+    def _is_win(self, kind: int, self_drawn: bool, actor: int, about_kong: bool = False, visible: int | None = None) -> bool:
         # JSON-like comment
         # {
         #   "責務": { "_is_win": "今の手牌と副露で、和了（翻数が8翻以上、花牌を除く）になるかを、公式の番種計算で判定する" },
         #   "引数": {
         #     "kind": "和了牌の種類（自摸は引いた牌、ロンは打牌）",
         #     "self_drawn": "自摸なら真、ロンなら偽",
-        #     "actor": "和了の起点の家（自摸は自分、ロンは打牌した家、抢槓は槓をした家）"
+        #     "actor": "和了の起点の家（自摸は自分、ロンは打牌した家、抢槓は槓をした家）",
+        #     "about_kong": "槓に関係する和了（嶺上開花・抢槓）なら真",
+        #     "visible": "和了牌の、卓に見えている枚数（省略時は shown）。ロンは打牌を数える前の枚数を渡す"
         #   },
         #   "戻り値": { "win": "和了できるなら真" },
-        #   "補足": [ "自摸の時は、門前（counts）に和了牌が含まれている。ロンの時は含まれていない" ]
+        #   "補足": [
+        #     "自摸の時は、門前（counts）に和了牌が含まれている。ロンの時は含まれていない",
+        #     "見えた枚数が3なら絶張（4枚目の標記）。審判の shownTile と同じ値で判定する"
+        #   ]
         # }
         standing = [k for k in range(KIND_COUNT) for _ in range(self.counts[k])]
         if self_drawn:
@@ -356,6 +418,11 @@ class _Table:
         # 審判と同じく、起点の次の家の山が空なら、海底（ロン）または妙手（自摸）の標記を付ける
         if self.wall[(actor + 1) % 4] <= 0:
             flag |= WIN_FLAG_WALL_LAST
+        # 審判と同じく、見えた枚数が3なら絶張、槓に関係する和了なら槓の標記を付ける
+        if (self.shown[kind] if visible is None else visible) == 3:
+            flag |= WIN_FLAG_4TH_TILE
+        if about_kong:
+            flag |= WIN_FLAG_ABOUT_KONG
         try:
             result = calculate_fan(
                 fixed,
