@@ -1,8 +1,8 @@
 """Botzone の麻雀（Chinese Standard Mahjong）の入出力の形式で動く bot。
 
 Botzone は、判定サーバーが要求（request）を1行ずつ送り、bot が応答（response）を1行返す。
-要求の履歴（過去の要求と応答）は毎回すべて渡される。この版は、ポン・チー・槓・和了をせず、
-打牌（PLAY）だけを返す。役（8翻）の計算はしないので、和了（HU）は宣言しない。
+要求の履歴（過去の要求と応答）は毎回すべて渡される。この版は、打牌（PLAY）に加えて、
+ポン・チー・槓・和了（HU）も返す。和了は番種計算（8翻以上）で判定し、絶張・槓の標記を付ける。
 設計: docs/features/ai-connectors.md（Botzone の仕様: https://wiki.botzone.org.cn/index.php?title=Chinese-Standard-Mahjong/en）
 """
 
