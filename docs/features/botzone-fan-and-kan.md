@@ -42,7 +42,7 @@ Botzone の bot は、現在、打牌・ポン・チー・和了（自摸とロ�
 2. 番種表の対応（59〜62 の並びの点数）: 表は `scripts/gen_fan_table.py` で `fan_table.py` に機械的に生成する方式に変えた。解決済み。C++ との突き合わせ（オラクル照合）は未実施で、残る。
 3. 槓の後の手順（嶺上牌）: 確認済み（審判の `roundOutput` と `roundInput`）。全員が `3 p GANG X` に `PASS` か `HU` を返し、槓をした家だけが `2 牌` を受け取る。明槓は、審判の `checkInputPLAY2` の GANG 分岐で、応答は牌名を付けない `GANG` の1語になる。
 4. 門風・場風の扱い、門前清の判定の詳細: 未確認（オラクル照合で確かめる）。
-5. 左隣（チーの方向）の仮定: 座席番号が1つ前の家と仮定している。Botzone の wiki での確認は、接続できないためブロック中（[台帳](../process/backlog.md)）。
+5. 左隣（チーの方向）: 確認済み。Botzone の wiki（2.6 Claim a Tile）は、チーを左隣の家の打牌だけに許すと定める。審判の `checkInputPLAY3` は、`(roundStage - player) % 4 != 3` を WA にする（打牌した家の次の座席だけを許す）。実装の仮定（座席番号が1つ前の家）と一致する。出典: <https://wiki.botzone.org.cn/index.php?title=Chinese-Standard-Mahjong/en> と <https://raw.githubusercontent.com/ailab-pku/Chinese-Standard-Mahjong/master/judge/main.cpp>。
 
 ### 対象外と決めた規定
 
@@ -57,7 +57,6 @@ Botzone の bot は、現在、打牌・ポン・チー・和了（自摸とロ�
 ## 未決定の事項
 
 - 移植の成果の検証: 公式の C++ の実行結果との突き合わせ（オラクル照合）が未実施。ブロッカーは、公式ソースのビルドと実行の許可（[台帳](../process/backlog.md) の「ブロック中」）。
-- 左隣の確認: Botzone の wiki に接続できないため、仮定のまま。
 
 ## 実装状況（この版）
 
