@@ -6,7 +6,7 @@
 流れ（公式の算番流程と同じ）:
 1. 門前なら七対・十三幺・七星不靠・全不靠・組合龍を判定する。1副露なら組合龍を判定する。
 2. 基本形（4面子1雀頭）の全ての分解について番種を数え、最大の番種を採る。
-3. 特殊形が最大なら、その番種を採る（同点なら特殊形を優先する）。
+3. 特殊形の番種が基本形の最大以上なら、その番種を採る（同点なら特殊形を採る）。
 4. 花牌の数を、最後に加える。
 
 点数（翻数）は calculate_fan の戻り値の points。番種ごとの内訳は table（番種の添字の数）。
@@ -1622,7 +1622,12 @@ def calculate_fan(
     """
     if len(fixed_packs) > 4 or not standing or len(fixed_packs) * 3 + len(standing) != 13:
         raise FanError("WRONG_TILES_COUNT", "立牌と副露の枚数が合わない")
-    counts = map_tiles(packs_to_tiles(fixed_packs) + list(standing))
+    # 知らない牌の符号は、添字に使う前に弾く（範囲外の添字で壊れないようにする）
+    valid_tiles = set(ALL_TILES)
+    pack_tiles = packs_to_tiles(fixed_packs)
+    if win_tile not in valid_tiles or any(tile not in valid_tiles for tile in list(standing) + pack_tiles):
+        raise FanError("INVALID_TILE", "知らない牌の符号がある")
+    counts = map_tiles(pack_tiles + list(standing))
     counts[win_tile] += 1
     if any(count > 4 for count in counts):
         raise FanError("TILE_COUNT_GREATER_THAN_4", "同じ牌が5枚以上ある")

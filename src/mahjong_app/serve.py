@@ -233,6 +233,14 @@ def make_http_server(host: str, port: int, policy=None, token: str | None = None
                 events = body["events"]
                 if not isinstance(events, list):
                     raise ValueError("events は配列にする")
+                # 各要素は辞書で、座席の番号は 0〜3 の範囲にする（不正な値は 400 で返す）
+                for event in events:
+                    if not isinstance(event, dict):
+                        raise ValueError("events の要素は辞書にする")
+                    for key in ("actor", "target"):
+                        seat = event.get(key)
+                        if seat is not None and (not isinstance(seat, int) or not 0 <= seat <= 3):
+                            raise ValueError("座席の番号は 0〜3 にする")
                 future = executor.submit(decide_from_events, events, policy)
                 reply = future.result(timeout=timeout)
             except concurrent.futures.TimeoutError:

@@ -123,7 +123,7 @@ sequenceDiagram
 - HTTP の時間切れ: AI の応答が 2 秒を超えたら 504。要求ごとに、経路・結果を標準エラーへ記録する（個人情報は含めない）。
 - 差分検証: 同じイベントの列を、3経路で送り、同じ応答になることを [tests/test_mahjong_app.py](../../tests/test_mahjong_app.py) で確かめる。
 - 未実装（次の段階）: TCP のループバック以外の待ち受け（認証の方式を決めてから）。現在の AI の差し込み口（`ai_api.load_policy`、局の状態の形式）を MJAI の形式につなぐ設計。
-- 仕様確認の保留: MJAI サーバー形式の HTTP と Botzone は、仕様のページをこの環境から取得できないため未実装。
+- 実装済みだが実サービスで未確認: MJAI サーバー形式の接続と Botzone の応答（[src/mahjong_app/botzone.py](../../src/mahjong_app/botzone.py)）。仕様のページをこの環境から取得できないため、接続の試験は保留。
 
 ## 使い方（CLI）
 
