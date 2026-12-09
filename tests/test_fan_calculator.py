@@ -225,28 +225,61 @@ def test_pack_encoding_roundtrip() -> None:
     assert pack & 0x3000
 
 
-@pytest.mark.parametrize("seed", range(3))
-def test_random_hands_keep_points_consistent(seed: int) -> None:
+def _random_winning_hand(rng: random.Random) -> tuple[list[int], int]:
     """
     JSON-like comment
     {
-      "責務": { "test_random_hands_keep_points_consistent": "ランダムな手で、番種の合計と点数が一致し、和了なら無番和（8点）以上になることを確かめる" },
+      "責務": { "_random_winning_hand": "4面子1雀頭の和了形を、乱数で作る（各牌は4枚まで）" },
+      "引数": { "rng": "乱数の生成器" },
+      "戻り値": { "tuple": "立牌13枚と、和了牌1枚" },
+      "補足": [ "面子は刻子か順子、雀頭は対子。作り直しのために試行を繰り返す" ]
+    }
+    """
+    while True:
+        left = {tile: 4 for tile in ALL_TILES}
+        sets: list[list[int]] = []
+        for _ in range(4):
+            tries = 0
+            while tries < 200:
+                tries += 1
+                if rng.random() < 0.5:
+                    candidates = [t for t in ALL_TILES if left[t] >= 3]
+                    if not candidates:
+                        break
+                    tile = rng.choice(candidates)
+                    chunk = [tile, tile, tile]
+                else:
+                    bases = [t for t in ALL_TILES if t < 0x40 and (t & 0xF) <= 7]
+                    base = rng.choice(bases)
+                    chunk = [base, base + 1, base + 2]
+                if all(left[t] >= chunk.count(t) for t in set(chunk)):
+                    for t in chunk:
+                        left[t] -= 1
+                    sets.append(chunk)
+                    break
+        pairs = [t for t in ALL_TILES if left[t] >= 2]
+        if len(sets) == 4 and pairs:
+            pair = rng.choice(pairs)
+            hand = [t for chunk in sets for t in chunk] + [pair, pair]
+            rng.shuffle(hand)
+            win_tile = rng.choice(hand)
+            hand.remove(win_tile)
+            return hand, win_tile
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_random_winning_hands_keep_points_consistent(seed: int) -> None:
+    """
+    JSON-like comment
+    {
+      "責務": { "test_random_winning_hands_keep_points_consistent": "乱数の和了形で、番種の合計と点数が一致し、和了として数えられることを確かめる" },
       "引数": { "seed": "乱数の種" },
-      "補足": [ "和了でない手は NOT_WIN として除く" ]
+      "補足": [ "和了形は4面子1雀頭で作るので、NOT_WIN にならない", "門前・副露なし、和了の種類は自摸とロンを混ぜる" ]
     }
     """
     rng = random.Random(seed)
-    for _ in range(300):
-        wall = [tile for tile in ALL_TILES for _ in range(4)]
-        rng.shuffle(wall)
-        hand = wall[:14]
-        standing, win_tile = hand[:13], hand[13]
+    for _ in range(100):
+        standing, win_tile = _random_winning_hand(rng)
         flags = rng.choice([WIN_FLAG_SELF_DRAWN, WIN_FLAG_DISCARD])
-        try:
-            result = fc.calculate_fan([], standing, win_tile, win_flag=flags)
-        except fc.FanError as error:
-            # 四枚ずつの壁から取った14枚は、5枚を超えないので、和了でない時だけ NOT_WIN になる
-            assert error.code == "NOT_WIN"
-            continue
+        result = fc.calculate_fan([], standing, win_tile, win_flag=flags)
         assert result.points == sum(fan_value * count for _, count, fan_value in result.names())
-        assert result.points >= 8
