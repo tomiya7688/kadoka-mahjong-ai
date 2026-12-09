@@ -86,7 +86,7 @@ git rev-parse HEAD   # この単位の開始点。台帳の「作業中」欄に
    Claude-Session: https://claude.ai/code/session_01XBdQULvBaGj9Tm2VWYZX7H
    ```
 
-4. push は `git push -u origin ccr-b951bfe6-alc6mp`。ネットワーク失敗は最大4回まで再試行する。
+4. push は、検証した現在の作業ブランチに対して `git push -u origin HEAD:<現在のブランチ名>` で行う（ブランチ名は `git branch --show-current` で得る）。固定のブランチ名は書かない。ネットワーク失敗は最大4回まで再試行する。
 5. 強制 push、ブランチ削除、他者の未コミット変更の破棄はしない。
 6. **PR は作業単位ごとに必ず作る**（ユーザーの指示）。push の後、`main` 向けに PR を開く。既存の PR が同じブランチにあれば、新しく作らず、その PR の本文を単位の内容に合わせて更新する。PR の本文は、`.github` のテンプレート（あれば）に従い、概要・主な変更・確認・未対応を書く。末尾は次の1行にする。
    `🤖 Generated with [Claude Code](https://claude.com/claude-code)`

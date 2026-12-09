@@ -566,7 +566,8 @@ def first_draw_flags(turn: int, discards, calls: int) -> tuple[bool, bool]:
         return False, False
     if turn == 0 and not any(discards):
         return True, False
-    if turn == 1 and sum(len(d) for d in discards) == 1 and not discards[1]:
+    # 地和: 子（親以外）の第一自摸。鳴きが無く、その子がまだ打牌していなければ成立する（親の第一打の後）
+    if turn != 0 and not discards[turn]:
         return False, True
     return False, False
 

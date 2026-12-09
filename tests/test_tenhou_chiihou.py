@@ -75,5 +75,8 @@ def test_first_draw_flags_follow_the_round_start() -> None:
     assert first_draw_flags(0, empty, 1) == (False, False)
     one_discard = ((7,), (), (), ())
     assert first_draw_flags(1, one_discard, 0) == (False, True)
-    assert first_draw_flags(2, ((7,), (9,), (), ()), 0) == (False, False)
+    # 西家（子）の第一自摸も地和になる（親と南家の打牌の後）
+    assert first_draw_flags(2, ((7,), (9,), (), ()), 0) == (False, True)
+    # 子がすでに打牌していれば、その後の自摸は地和にならない
+    assert first_draw_flags(2, ((7,), (9,), (3,), ()), 0) == (False, False)
     assert first_draw_flags(1, one_discard, 1) == (False, False)
