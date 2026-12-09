@@ -247,7 +247,9 @@ class MjaiBot:
     def _call(self, kind: str, event: dict) -> None:
         self.last_draw = None
         # 副露にある赤い5を数える（ドラに数えるため）。消費牌と、鳴いた牌（加槓は加えた牌）
-        self.meld_reds += sum(parse_tile(name)[1] for name in event.get("consumed", []))
+        # 加槓の消費牌は、ポンの時に数えた牌なので、もう一度は数えない（追加牌の赤い5だけを加える）
+        if kind != "kakan":
+            self.meld_reds += sum(parse_tile(name)[1] for name in event.get("consumed", []))
         if "pai" in event:
             self.meld_reds += parse_tile(event["pai"])[1]
         if kind == "kakan":

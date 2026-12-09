@@ -131,7 +131,7 @@ def openapi_document() -> dict:
         "openapi": "3.0.3",
         "info": {"title": "mahjong_app MJAI decide API", "version": str(API_VERSION)},
         "paths": {
-            f"/v{API_VERSION}/health": {"get": {"summary": "生きているかの確認"}},
+            f"/v{API_VERSION}/health": {"get": {"summary": "生きているかの確認", "responses": {"200": {"description": "生きていて、版を返す"}}}},
             f"/v{API_VERSION}/decide": {
                 "post": {
                     "summary": "MJAI のイベントの列（対局の先頭から）を受け取り、最後のイベントへの応答を返す",

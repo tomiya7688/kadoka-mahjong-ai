@@ -3,7 +3,7 @@
 ## 要約
 
 - 目的: Botzone（中国標準麻雀）の bot で、和了（HU）と槓（GANG、BUGANG）を扱えるようにするための、確認済みの仕様と未確認の点を分けて記録する。
-- 状態: 番種計算、和了、暗槓・補槓、明槓（他家の打牌への槓）を実装済み（オラクル照合は未実施）。
+- 状態: 番種計算、和了、暗槓・補槓、明槓（他家の打牌への槓）を実装済み（オラクル照合の結果は下記）。
 - 最終確認日: 2026-12-08
 - 親ページ: [設計書の目次](../README.md)
 - 関連: [AIの接続先（API）](ai-connectors.md)、[ADR-0020](../decisions/0020-public-api-connectors.md)
@@ -23,7 +23,7 @@ Botzone の bot は、現在、打牌・ポン・チー・和了（自摸とロ�
   - 自摸の後: `HU`、`PLAY X`、`GANG X`（暗槓、手牌4枚）、`BUGANG X`（補槓、既存のポンに加える）。
   - 他家の打牌への応答: `PASS`、`HU`、`GANG`（明槓、手牌3枚と打牌）、`PENG X`、`CHI c X`。
   - 槓への応答（槓をされた側の、他家の反応）: `PASS` か `HU`。`HU` は補槓のときだけ有効（抢槓和）。
-- 審判の出力の例: `3 p GANG X`、`3 p BUGANG X`、`2 X`（引いた牌）、`3 p DRAW`。
+- 審判の出力の例: `3 p GANG`（暗槓・明槓は牌名を付けない）、`3 p BUGANG X`（補槓）、`2 X`（引いた牌）、`3 p DRAW`。
 - 番種の判定は審判の外（fan calculator のライブラリ）にある。審判は、牌の形の判定をしない。
 
 ## 番種計算（fan calculator）の調査結果
@@ -40,7 +40,7 @@ Botzone の bot は、現在、打牌・ポン・チー・和了（自摸とロ�
 
 1. 番種計算の全文（`fan_calculator.cpp`）: 移植済み（`fan_calculator.py`）。特殊形と花牌の加算は移植の範囲に含める。解決済み。
 2. 番種表の対応（59〜62 の並びの点数）: 表は `scripts/gen_fan_table.py` で `fan_table.py` に機械的に生成する方式に変えた。解決済み。C++ との突き合わせ（オラクル照合）は未実施で、残る。
-3. 槓の後の手順（嶺上牌）: 確認済み（審判の `roundOutput` と `roundInput`）。全員が `3 p GANG X` に `PASS` か `HU` を返し、槓をした家だけが `2 牌` を受け取る。明槓は、審判の `checkInputPLAY2` の GANG 分岐で、応答は牌名を付けない `GANG` の1語になる。
+3. 槓の後の手順（嶺上牌）: 確認済み（審判の `roundOutput` と `roundInput`）。全員が `3 p GANG` に `PASS` か `HU` を返し、槓をした家だけが `2 牌` を受け取る。明槓は、審判の `checkInputPLAY2` の GANG 分岐で、応答は牌名を付けない `GANG` の1語になる。
 4. 門風・場風の扱い、門前清の判定の詳細: オラクル照合で一致を確認した（公式の試験牌姿 158 件と、乱数の和了形 2000 件。圏風と門風は、どの組み合わせも比べた）。ただし、花牌の数は 0 のみ、副露の槓（4牌の面子）と特殊形（七対子・十三幺）は乱数の生成に含めていない。試験牌姿のうち、副露を含む 97 件と、特殊形の一部は含む。
 5. 左隣（チーの方向）: 確認済み。Botzone の wiki（2.6 Claim a Tile）は、チーを左隣の家の打牌だけに許すと定める。審判の `checkInputPLAY3` は、`(roundStage - player) % 4 != 3` を WA にする（打牌した家の次の座席だけを許す）。実装の仮定（座席番号が1つ前の家）と一致する。出典: <https://wiki.botzone.org.cn/index.php?title=Chinese-Standard-Mahjong/en> と <https://raw.githubusercontent.com/ailab-pku/Chinese-Standard-Mahjong/master/judge/main.cpp>。
 
@@ -69,7 +69,7 @@ Botzone の bot は、現在、打牌・ポン・チー・和了（自摸とロ�
 
 - 番種計算: `src/mahjong_app/fan_calculator.py`（公式 `fan_calculator.cpp` の移植）と `src/mahjong_app/fan_tiles.py`（牌・面子・分解・听牌）。番種表は `scripts/gen_fan_table.py` で `src/mahjong_app/fan_table.py` に生成する（元は `third_party/chinese-standard-mahjong/fan_calculator.h`）。
 - テスト: `tests/test_fan_calculator.py`。番種表の整合、代表例（十三幺、七対子、九蓮宝燈、和了でない形、枚数の誤り、花牌）、不変条件（点数の合計、無番和の下限）。
-- 未実施: 公式の C++ の実行結果との突き合わせ（オラクル照合）。ビルドした公式の実行を試みたが、自動審査で拒否されたため止めた。許可があれば、ランダムな手で両者の番種表を比べる。
+- 照合済み: 公式の C++ と、試験牌姿 158 件と乱数の和了形 2000 件で照合した（上の「オラクル照合の結果」）。花牌・副露の槓・特殊形の乱数は未照合。
 - 和了（HU）: 自摸（`2 Card` への応答）とロン（他家の `3 pid PLAY` への応答）を、番種計算で判定して返す（`mahjong_app.botzone._Table._is_win`）。判定の入力は審判と同じ（圏風 = quan、門風 = 座席、花牌数、副露、自摸のフラグ）。翻数は花牌を含むので、花牌を除いた翻数が 8 以上で和了とする。テストは `tests/test_botzone_win.py`。
 - 槓: 自分の暗槓（`GANG 牌`）と補槓（`BUGANG 牌`）を、引いた牌の後に、向聴数が悪くならないときだけ行う（`_own_kong_response`）。審判は、自分と次の座席の山が空だと槓を WA にするため、各座席の山の残り枚数を、初配牌（34 − 13 − 花牌）と引き牌から数えて確かめる。他家の補槓には、和了（抢槓）を判定する。他家の暗槓には応じない。
 - 明槓: 他家の打牌に、同じ牌が3枚あり（`_can_claim_kong`）、槓の後の向聴数が今より悪くならないときは、応答 `GANG`（牌名は付けない）を返す（`_claim_or_pass`）。判定では、審判が WA にする条件（自分の山、鳴いた家の次の座席の山、打牌した家の次の座席の山が空）も確かめる。鳴いた後は、手牌の3枚と打牌を副露にし、嶺上牌の `2 牌` を受けて打牌する。テストは `tests/test_botzone_claim_kong.py` と、配牌から明槓・嶺上牌・打牌までを1本の要求列で確かめる `tests/test_botzone_flow.py`。

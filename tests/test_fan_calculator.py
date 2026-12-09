@@ -245,7 +245,8 @@ def test_random_hands_keep_points_consistent(seed: int) -> None:
         try:
             result = fc.calculate_fan([], standing, win_tile, win_flag=flags)
         except fc.FanError as error:
-            assert error.code in ("NOT_WIN", "TILE_COUNT_GREATER_THAN_4")
+            # 四枚ずつの壁から取った14枚は、5枚を超えないので、和了でない時だけ NOT_WIN になる
+            assert error.code == "NOT_WIN"
             continue
         assert result.points == sum(fan_value * count for _, count, fan_value in result.names())
         assert result.points >= 8
