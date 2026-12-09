@@ -70,6 +70,7 @@
   - [ADR-0017: 麻雀のデータ形式は、共通の内部形式を介して自動で相互変換する](decisions/0017-dataset-format-registry.md)（一部置換）
   - [ADR-0018: コアは MJAI 形式だけを扱い、他形式の変換はアプリ側で受け持つ](decisions/0018-converter-in-app-layer.md)
   - [ADR-0019: 作った AI は、標準の麻雀の接続方式で使えるようにする](decisions/0019-ai-serving-apis.md)
+  - [ADR-0022: AIは認識・判断・操作を一つにしたパッケージとし、評価と学習の方法を部品として組み合わせる](decisions/0022-ai-package-and-components.md)
   - [ADR-0021: 提供の境界の差し込み口は、MJAI から作れる卓の状態（TableView）に統一する](decisions/0021-table-view-policy-interface.md)
   - [ADR-0020: 認識と操作は汎用の経路として常に用意し、API の経路を追加で用意する](decisions/0020-public-api-connectors.md)
 
