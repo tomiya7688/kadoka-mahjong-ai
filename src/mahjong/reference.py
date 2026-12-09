@@ -21,7 +21,7 @@ from mahjong.hand import (
     win_score,
 )
 from mahjong.nagashi import is_terminal_or_honor, nagashi_seats
-from mahjong.open_hand import MELD_KAN
+from mahjong.open_hand import MELD_CHI, MELD_KAN
 from mahjong.policy import choose_discard
 from mahjong.rules import DEFAULT_RULES, RuleSet
 from mahjong.ron import ron_check, ron_points
@@ -271,11 +271,15 @@ def play_turn(state: RoundState, decide: Decide | None = None) -> tuple[RoundSta
         won = _tsumo_result(drawn, turn, tile)
         if won is not None:
             return won, "tsumo"
-    elif decide(drawn, turn, None)["type"] == "tsumo":
-        won = _tsumo_result(drawn, turn, tile)
-        if won is None:
-            raise RuntimeError("自摸和了が選ばれたが、和了の形になっていない")
-        return won, "tsumo"
+    # 判断関数には、同じ状態で一度だけ聞く（自摸の答えと、打牌の答えを同じ答えから得る）
+    first_answer = None
+    if decide is not None:
+        first_answer = decide(drawn, turn, None)
+        if first_answer["type"] == "tsumo":
+            won = _tsumo_result(drawn, turn, tile)
+            if won is None:
+                raise RuntimeError("自摸和了が選ばれたが、和了の形になっていない")
+            return won, "tsumo"
     # 加槓・暗槓を、できる限り行う（嶺上牌を引いて、和了を確かめる）
     current = drawn
     while current.kans < MAX_KANS:
@@ -297,8 +301,9 @@ def play_turn(state: RoundState, decide: Decide | None = None) -> tuple[RoundSta
     counts = _counts(current.hands[turn])
     melds = current.melds[turn]
     if decide is not None:
-        # 判断関数の打牌を使う（立直の宣言はこの経路では行わない）
-        kind, declare = _chosen_discard(decide(current, turn, None)), False
+        # 判断関数の打牌を使う（立直の宣言はこの経路では行わない）。槓で状態が変わった時だけ、聞き直す
+        answer = first_answer if current is drawn else decide(current, turn, None)
+        kind, declare = _chosen_discard(answer), False
     elif melds:
         # 副露した家は、単純な規則で捨てる（立直はできない）
         kind, declare = choose_open_discard(counts), False
@@ -333,8 +338,8 @@ def _chosen_discard(action: dict) -> int:
 
 # JSON-like comment
 # {
-#   "責務": { "_chosen_call": "他家の答えから、最初に副露を選んだ家と副露を取り出す" },
-#   "処理": ["捨てた家の次の家から順に、副露の答えを探す", "見送りは飛ばす", "副露が無ければ None"],
+#   "責務": { "_chosen_call": "他家の答えから、副露を選んだ家と副露を取り出す（ポン・大明槓をチーより先にする）" },
+#   "処理": ["捨てた家の次の家から順に、副露の答えを集める", "見送りは飛ばす", "ポン・大明槓があればそれを、無ければチーを選ぶ（同じ順位は座席の順）", "副露が無ければ None"],
 #   "引数": {
 #     "answers": "座席から、判断関数の答え（行動の辞書）への対応",
 #     "discarder": "捨てた家の座席"
@@ -342,11 +347,15 @@ def _chosen_discard(action: dict) -> int:
 #   "戻り値": { "choice": "(副露する家, (型, 番号)) の組、または None" }
 # }
 def _chosen_call(answers: dict, discarder: int):
+    calls = []
     for seat in _others_in_order(discarder):
         action = answers[seat]
         if action["type"] == "call":
-            return seat, (action["meld"], action["kind"])
-    return None
+            calls.append((seat, (action["meld"], action["kind"])))
+    if not calls:
+        return None
+    # ポン・大明槓はチーより先に選ぶ（同じ順位なら、座席の順で先の家）
+    return min(calls, key=lambda call: 1 if call[1][0] == MELD_CHI else 0)
 
 
 # JSON-like comment

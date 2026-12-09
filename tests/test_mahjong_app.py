@@ -362,7 +362,7 @@ def test_bot_calls_a_daiminkan_or_pon_on_another_players_discard_when_it_does_no
     reply = decide_from_events(events)
     assert reply["type"] in ("daiminkan", "pon")
     assert reply["target"] == 1
-    assert reply["consumed"] == ["C", "C", "C"] if reply["type"] == "daiminkan" else ["C", "C"]
+    assert reply["consumed"] == (["C", "C", "C"] if reply["type"] == "daiminkan" else ["C", "C"])
 
 
 def test_bot_completes_a_daiminkan_by_drawing_the_replacement_tile():

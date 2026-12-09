@@ -50,3 +50,29 @@ def test_run_is_deterministic_for_same_seed():
     second = run_round(7, [pick_min_shanten] * 4)
     assert first.result == second.result
     assert first.hands == second.hands
+
+
+def test_pon_is_chosen_before_chi_from_the_next_seat():
+    # 判断関数が、チーとポンを同時に答えたら、ポンを選ぶ（チーは次の家でも後）
+    from mahjong.open_hand import MELD_CHI, MELD_PON
+    from mahjong.reference import _chosen_call
+
+    answers = {
+        1: {"type": "call", "meld": MELD_CHI, "kind": 2},
+        2: {"type": "call", "meld": MELD_PON, "kind": 4},
+        3: {"type": "pass"},
+    }
+    assert _chosen_call(answers, 0) == (2, (MELD_PON, 4))
+
+
+def test_same_priority_calls_go_to_the_earlier_seat():
+    # 同じ種類の副露なら、捨てた家の次の座席の方を選ぶ
+    from mahjong.open_hand import MELD_PON
+    from mahjong.reference import _chosen_call
+
+    answers = {
+        1: {"type": "pass"},
+        2: {"type": "call", "meld": MELD_PON, "kind": 4},
+        3: {"type": "call", "meld": MELD_PON, "kind": 4},
+    }
+    assert _chosen_call(answers, 0) == (2, (MELD_PON, 4))

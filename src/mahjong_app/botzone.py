@@ -10,7 +10,15 @@ import json
 
 from mahjong.shanten import discard_shanten, shanten
 from mahjong_app.fan_calculator import FanError, calculate_fan
-from mahjong_app.fan_tiles import PACK_TYPE_CHOW, PACK_TYPE_KONG, PACK_TYPE_PUNG, WIN_FLAG_DISCARD, WIN_FLAG_SELF_DRAWN, make_pack
+from mahjong_app.fan_tiles import (
+    PACK_TYPE_CHOW,
+    PACK_TYPE_KONG,
+    PACK_TYPE_PUNG,
+    WIN_FLAG_DISCARD,
+    WIN_FLAG_SELF_DRAWN,
+    WIN_FLAG_WALL_LAST,
+    make_pack,
+)
 
 # 牌の種類の数（34種）
 KIND_COUNT = 34
@@ -205,7 +213,7 @@ class _Table:
             if sum(self.counts) + 3 * self.fixed > INITIAL_HAND_SIZE + 1:
                 raise ValueError("手牌の枚数が多すぎる")
             # 自摸の和了なら、打牌せず和了する
-            if self._is_win(tile_kind_of(parts[1]), self_drawn=True):
+            if self._is_win(tile_kind_of(parts[1]), self_drawn=True, actor=self.me):
                 return "HU"
             # 槓をした方が向聴数が悪くならないなら、槓をする
             kong = self._own_kong_response(tile_kind_of(parts[1]))
@@ -221,7 +229,7 @@ class _Table:
         if code == "3" and len(parts) >= 3 and parts[2] in ("GANG", "BUGANG"):
             # 他家の槓。他家の補槓だけ、自分が和了（抢槓）できるか判定する
             if is_current and parts[2] == "BUGANG" and int(parts[1]) != self.me \
-                    and self._is_win(tile_kind_of(parts[3]), self_drawn=False):
+                    and self._is_win(tile_kind_of(parts[3]), self_drawn=False, actor=int(parts[1])):
                 return "HU"
             return PASS if is_current else None
         if code == "3" and len(parts) >= 4 and parts[2] == "BUHUA":
@@ -234,7 +242,7 @@ class _Table:
             claimed = tile_kind_of(parts[3])
             if is_current:
                 # 他家の打牌でロンできるなら和了する
-                if self._is_win(claimed, self_drawn=False):
+                if self._is_win(claimed, self_drawn=False, actor=int(parts[1])):
                     return "HU"
                 return self._claim_or_pass(int(parts[1]), claimed)
             self._apply_own_response(response, claimed)
@@ -324,13 +332,14 @@ class _Table:
                     return f"BUGANG {tile_name_of(kind)}"
         return None
 
-    def _is_win(self, kind: int, self_drawn: bool) -> bool:
+    def _is_win(self, kind: int, self_drawn: bool, actor: int) -> bool:
         # JSON-like comment
         # {
         #   "責務": { "_is_win": "今の手牌と副露で、和了（翻数が8翻以上、花牌を除く）になるかを、公式の番種計算で判定する" },
         #   "引数": {
         #     "kind": "和了牌の種類（自摸は引いた牌、ロンは打牌）",
-        #     "self_drawn": "自摸なら真、ロンなら偽"
+        #     "self_drawn": "自摸なら真、ロンなら偽",
+        #     "actor": "和了の起点の家（自摸は自分、ロンは打牌した家、抢槓は槓をした家）"
         #   },
         #   "戻り値": { "win": "和了できるなら真" },
         #   "補足": [ "自摸の時は、門前（counts）に和了牌が含まれている。ロンの時は含まれていない" ]
@@ -344,6 +353,9 @@ class _Table:
             return False
         fixed = [make_pack(1, ptype, _fan_tile_of(k)) for ptype, k in self.packs]
         flag = WIN_FLAG_SELF_DRAWN if self_drawn else WIN_FLAG_DISCARD
+        # 審判と同じく、起点の次の家の山が空なら、海底（ロン）または妙手（自摸）の標記を付ける
+        if self.wall[(actor + 1) % 4] <= 0:
+            flag |= WIN_FLAG_WALL_LAST
         try:
             result = calculate_fan(
                 fixed,
