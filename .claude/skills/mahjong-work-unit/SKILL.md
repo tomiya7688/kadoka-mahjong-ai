@@ -90,13 +90,18 @@ git rev-parse HEAD   # この単位の開始点。台帳の「作業中」欄に
 5. 強制 push、ブランチ削除、他者の未コミット変更の破棄はしない。
 6. **PR は作業単位ごとに必ず作る**（ユーザーの指示）。push の後、`main` 向けに PR を開く。既存の PR が同じブランチにあれば、新しく作らず、その PR の本文を単位の内容に合わせて更新する。PR の本文は、`.github` のテンプレート（あれば）に従い、概要・主な変更・確認・未対応を書く。末尾は次の1行にする。
    `🤖 Generated with [Claude Code](https://claude.com/claude-code)`
-   PR のマージは、ユーザーが頼んだ時だけ行う。PR を開くのは単位の完了条件に含める。
+   PR を開くのは単位の完了条件に含める。マージは、次の「8」の条件がそろった時に、作業単位ごとに毎回行う（ユーザーの指示）。
 7. **レビューは、PR ごとに次の4つに頼む**: 自己レビュー、CodeRabbit、Copilot、Sourcery。
    - 自己レビュー: PR の差分を読み、設計書との一致、テストの有無、コメント規則（json-like-comment）、秘密情報の混入を確かめる。指摘は、直すか理由を残す。
    - CodeRabbit と Sourcery: 導入済みなら PR を開くと自動でレビューする。自動にならない時は、PR のコメントで `@coderabbitai review` と `@sourcery-ai review` を書く（コメントには署名の1行を付ける）。
    - Copilot: REST で依頼する（`gh api -X POST repos/{owner}/{repo}/pulls/{n}/requested_reviewers`、reviewers に `copilot-pull-request-reviewer[bot]`）。
    - 指摘への対応は、同じブランチに追加コミットして push し、対応した内容を PR に書く。指摘を無視する時は、理由を PR に書く。
    - 指摘が出そろうまで、PR の activity を購読して待つ（`subscribe_pr_activity`）。待つ間に次の作業単位へ進まない。
+8. **マージ（作業単位ごとに毎回）**: 次の条件がすべてそろったら、PR を `main` にマージする。
+   - CI が、PR の先頭のコミットで全て成功している（失敗・実行中がない）。
+   - 4つのレビュー（自己レビュー、CodeRabbit、Copilot、Sourcery）の指摘に、直すか理由を書いて対応した。新しい指摘が来た時は、同じ手順で対応する。
+   - PR がマージ可能（コンフリクトがない）。
+   マージは通常のマージコミット（`gh api -X PUT repos/{owner}/{repo}/pulls/{n}/merge`、merge_method は `merge`）で行う。強制 push と履歴の書き換えはしない。マージ後は、台帳の完了へ移し、マージのハッシュを書く。
 
 ## 6. 止める前の確認
 
