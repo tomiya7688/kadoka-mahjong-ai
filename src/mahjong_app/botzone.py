@@ -274,15 +274,22 @@ class _Table:
             self._apply_own_response(response, claimed)
             return None
         if code == "3" and len(parts) >= 4 and parts[2] == "PENG":
-            # ポンは、打牌（既に1枚数えてある）と手牌の2枚で、見えた枚数が3になる
-            self.shown[tile_kind_of(parts[3])] += 2
+            # 審判の通知の牌は、鳴いた後の新しい打牌。鳴かれた打牌（直前の打牌）は、手牌の2枚と合わせて3枚になる
+            called = self.last_discard
+            if called is not None:
+                self.shown[called] += 2
+            self.shown[tile_kind_of(parts[3])] += 1
+            self.last_discard = tile_kind_of(parts[3])
             return self._pass_or_none(is_current, response, None)
         if code == "3" and len(parts) >= 5 and parts[2] == "CHI":
-            # チーは、順子の3枚を見えた枚数に数える（打牌は既に1枚数えてある）
-            discarded = tile_kind_of(parts[4])
-            for kind in _sequence_of(tile_kind_of(parts[3])):
-                if kind != discarded:
-                    self.shown[kind] += 1
+            # 通知の CHI c X は、順子（中の牌 c）の3枚と、X が鳴いた後の新しい打牌。鳴かれた打牌は既に1枚数えてある
+            called = self.last_discard
+            if called is not None:
+                for kind in _sequence_of(tile_kind_of(parts[3])):
+                    if kind != called:
+                        self.shown[kind] += 1
+            self.shown[tile_kind_of(parts[4])] += 1
+            self.last_discard = tile_kind_of(parts[4])
             return self._pass_or_none(is_current, response, None)
         if not is_current:
             self._apply_own_response(response, None)

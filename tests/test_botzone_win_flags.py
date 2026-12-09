@@ -126,30 +126,57 @@ def test_self_draw_on_the_fourth_visible_tile_sets_4th_tile(flags: list[int]) ->
 # JSON-like comment
 # {
 #   "責務": { "test_pon_counts_three_visible_tiles": "打牌1枚と他家のポン2枚で見えた枚数が3になり、ロンで絶張の標記が付く" },
-#   "処理": [ "他家の打牌とポンの通知を見せ、別の家の F1 の打牌でロンを求める", "渡された標記に絶張が含まれることを確かめる" ],
+#   "処理": [ "他家の F1 の打牌を見せ、その F1 を鳴いた家のポン（新しい打牌は T5）を見せる", "別の家が F1 を打牌し、その打牌でロンを求める", "渡された標記に絶張が含まれることを確かめる" ],
 #   "引数": { "flags": "番種計算に渡された標記の記録" },
 #   "戻り値": {},
 #   "副作用": {},
-#   "補足": [ "審判は、ポンの通知で3枚を数える。ボットは打牌（1）とポンの通知（+2）を合わせる" ]
+#   "補足": [ "ポンの通知の牌（T5）は、鳴いた後の新しい打牌。鳴かれた F1 は、手牌の2枚と合わせて3枚になる" ]
 # }
 def test_pon_counts_three_visible_tiles(flags: list[int]) -> None:
-    requests = [_init(), _deal(SEVEN_PAIRS_13), "3 1 PLAY F1", "3 2 PENG F1", "3 3 PLAY F1"]
-    assert decide_response(requests, ["", "", "PASS", "PASS"]) == "HU"
+    requests = [_init(), _deal(SEVEN_PAIRS_13), "3 1 PLAY F1", "3 2 PENG T5", "3 3 DRAW", "3 3 PLAY F1"]
+    assert decide_response(requests, ["", "", "PASS", "PASS", "PASS"]) == "HU"
     assert flags and flags[-1] & WIN_FLAG_4TH_TILE
 
 
 # JSON-like comment
 # {
+#   "責務": { "test_pon_and_chi_count_the_called_tile_and_the_new_discard": "鳴かれた打牌と、鳴いた後の新しい打牌を、別々に数える" },
+#   "処理": [ "ポンの通知（T5）の後の見えた枚数を確かめる", "チーの通知（中の牌 W3、新しい打牌 W5）の後の見えた枚数を確かめる" ],
+#   "引数": {},
+#   "戻り値": {},
+#   "副作用": {},
+#   "補足": [ "鳴かれた打牌は、通知の前に既に1枚数えてある（打牌の行）" ]
+# }
+def test_pon_and_chi_count_the_called_tile_and_the_new_discard() -> None:
+    table = _Table()
+    for name in SEVEN_PAIRS_13.split():
+        table.counts[botzone.tile_kind_of(name)] += 1
+    table.apply("3 1 PLAY F1", "PASS", False)
+    table.apply("3 2 PENG T5", "PASS", False)
+    assert table.shown[botzone.tile_kind_of("F1")] == 3
+    assert table.shown[botzone.tile_kind_of("T5")] == 1
+    assert table.last_discard == botzone.tile_kind_of("T5")
+    table.apply("3 3 PLAY W2", "PASS", False)
+    table.apply("3 0 CHI W3 W5", "PASS", False)
+    assert table.shown[botzone.tile_kind_of("W2")] == 1
+    assert table.shown[botzone.tile_kind_of("W3")] == 1
+    assert table.shown[botzone.tile_kind_of("W4")] == 1
+    assert table.shown[botzone.tile_kind_of("W5")] == 1
+    assert table.last_discard == botzone.tile_kind_of("W5")
+
+
+# JSON-like comment
+# {
 #   "責務": { "test_robbing_a_kong_sets_about_kong_and_not_4th_tile": "他家の補槓（F1 の4枚目）に抢槓すると、槓の標記が付き、絶張の標記は付かない" },
-#   "処理": [ "他家のポンの後に、別の家の補槓を見せ、抢槓を求める", "槓の標記が付き、絶張が付かないことを確かめる" ],
+#   "処理": [ "他家のF1の打牌をポンし、その鳴いた家の自摸（F1 の4枚目）で補槓を見せ、抢槓を求める", "槓の標記が付き、絶張が付かないことを確かめる" ],
 #   "引数": { "flags": "番種計算に渡された標記の記録" },
 #   "戻り値": {},
 #   "副作用": {},
 #   "補足": [ "審判は、補槓の時に見えた枚数を4にしてから判定する" ]
 # }
 def test_robbing_a_kong_sets_about_kong_and_not_4th_tile(flags: list[int]) -> None:
-    requests = [_init(), _deal(SEVEN_PAIRS_13), "3 1 PLAY F1", "3 2 PENG F1", "3 2 BUGANG F1"]
-    assert decide_response(requests, ["", "", "PASS", "PASS"]) == "HU"
+    requests = [_init(), _deal(SEVEN_PAIRS_13), "3 1 PLAY F1", "3 2 PENG W9", "3 2 DRAW", "3 2 BUGANG F1"]
+    assert decide_response(requests, ["", "", "PASS", "PASS", "PASS"]) == "HU"
     assert flags and flags[-1] & WIN_FLAG_ABOUT_KONG
     assert not flags[-1] & WIN_FLAG_4TH_TILE
 
