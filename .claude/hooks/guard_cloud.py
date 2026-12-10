@@ -69,10 +69,12 @@ def is_external(tool, cmd):
 #  "戻り値":{"kind":"検出した種別の説明。無ければNone"}}
 def leak_kind(tool, cmd, inp):
     if tool in ("Bash", "PowerShell"):
+        # シェルは引用符を外してから実行するため、判定も引用符を外した形で行う（gh 'api' の迂回を防ぐ）
+        plain = cmd.replace("'", "").replace('"', "")
         # 通常コマンド（git add・ls・テスト実行など）は検査しない
-        if not OUTBOUND_RE.search(cmd):
+        if not OUTBOUND_RE.search(plain):
             return None
-        text = cmd
+        text = plain
     elif tool in ("WebFetch", "WebSearch") or tool.startswith("mcp__"):
         text = json.dumps(inp, ensure_ascii=False)
     else:
