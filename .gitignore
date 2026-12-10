@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 native/target/
 native/dist/
+
+# 引き継ぎメモ（作業者のローカル用。コミットしない）
+.claude/handoff.md
