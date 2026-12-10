@@ -59,14 +59,14 @@ def nagashi_seats(discards, flags) -> tuple[int, ...]:
 #   "引数": { "seat": "流し満貫の家の座席（0が親）" },
 #   "戻り値": { "payments": "(支払う家, 金額) の列" }
 # }
-def nagashi_payments(seat: int) -> tuple[tuple[int, int], ...]:
+def nagashi_payments(seat: int, dealer: int = 0) -> tuple[tuple[int, int], ...]:
     payments = []
     for payer in range(SEAT_COUNT):
         if payer == seat:
             continue
-        if seat == 0:
+        if seat == dealer:
             amount = MANGAN_DEALER_PAYS
-        elif payer == 0:
+        elif payer == dealer:
             amount = MANGAN_DEALER_PAYS
         else:
             amount = MANGAN_CHILD_PAYS

@@ -56,7 +56,7 @@ class Settlement:
 #   "副作用": { "なし": "引数を変えず、新しい値を返す" },
 #   "補足": ["持ち点の合計と供託の合計は、精算の前後で変わらない"]
 # }
-def settle(result, hand_counts, riichi, scores, points, pot, melds=None) -> Settlement:
+def settle(result, hand_counts, riichi, scores, points, pot, melds=None, dealer: int = 0) -> Settlement:
     if result is None:
         raise ValueError("局の結果がありません")
     pts = list(points)
@@ -70,7 +70,7 @@ def settle(result, hand_counts, riichi, scores, points, pot, melds=None) -> Sett
     # 流し満貫は、他家からの満貫の自摸と同じ支払いをし、その後に流局の聴牌料を精算する
     if result[0] == "nagashi":
         for seat in result[1]:
-            for payer, amount in nagashi_payments(seat):
+            for payer, amount in nagashi_payments(seat, dealer):
                 pts[payer] -= amount
                 pts[seat] += amount
         result = ("ryukyoku",)
@@ -79,7 +79,7 @@ def settle(result, hand_counts, riichi, scores, points, pot, melds=None) -> Sett
     if kind == "tsumo":
         winner = result[1]
         score = _need(scores, winner)
-        for who, amount in _tsumo_payers(score, winner):
+        for who, amount in _tsumo_payers(score, winner, dealer):
             pts[who] -= amount
             pts[winner] += amount
         pts[winner] += pot_total
@@ -117,14 +117,14 @@ def settle(result, hand_counts, riichi, scores, points, pot, melds=None) -> Sett
 #   "引数": { "score": "和了の点数", "winner": "和了した家" },
 #   "戻り値": { "payers": "(支払う家, 金額) の列" }
 # }
-def _tsumo_payers(score, winner: int):
+def _tsumo_payers(score, winner: int, dealer: int = 0):
     payments = dict(score.payments)
-    if winner == 0:
+    if winner == dealer:
         child = payments["child"]
         return [(seat, child) for seat in range(SEAT_COUNT) if seat != winner]
-    dealer = payments["dealer"]
+    dealer_pay = payments["dealer"]
     child = payments["child"]
-    return [(seat, dealer if seat == 0 else child) for seat in range(SEAT_COUNT) if seat != winner]
+    return [(seat, dealer_pay if seat == dealer else child) for seat in range(SEAT_COUNT) if seat != winner]
 
 
 # JSON-like comment

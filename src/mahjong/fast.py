@@ -56,7 +56,7 @@ class FastRound:
     __slots__ = (
         "wall", "counts", "discards", "turn", "draw_pos", "last_draw", "riichi", "ippatsu", "double_riichi", "calls",
         "nagashi", "result",
-        "passed", "melds", "kans", "rinshan_pos", "reds", "discard_red", "rules",
+        "passed", "melds", "kans", "rinshan_pos", "reds", "discard_red", "rules", "dealer", "round_wind",
     )
 
     # JSON-like comment
@@ -65,7 +65,7 @@ class FastRound:
     #   "処理": ["牌山を作る", "各家に13枚ずつ、枚数配列として配る", "手番を親（0番）にする"],
     #   "引数": { "seed": "牌山を作るシード", "rules": "この局のルールの設定（既定は雀魂の段位戦）" }
     # }
-    def __init__(self, seed: int, rules: RuleSet = DEFAULT_RULES) -> None:
+    def __init__(self, seed: int, rules: RuleSet = DEFAULT_RULES, dealer: int = 0, round_wind: int = 0) -> None:
         # 牌山を作り（赤い5の設定に従う）、先頭から13枚ずつ枚数配列に入れる
         self.rules = rules
         self.wall = build_wall(seed, rules.red_fives)
@@ -78,7 +78,9 @@ class FastRound:
                     self.reds[seat] = self.reds[seat] | {tile_kind(tile)}
         self.discard_red: list[list[bool]] = [[] for _ in range(SEAT_COUNT)]
         self.discards = [[] for _ in range(SEAT_COUNT)]
-        self.turn = 0
+        self.dealer = dealer
+        self.round_wind = round_wind
+        self.turn = dealer
         self.draw_pos = HAND_SIZE * SEAT_COUNT
         self.last_draw: int | None = None
         self.riichi = [False] * SEAT_COUNT
@@ -356,6 +358,7 @@ class FastRound:
             self.counts[seat], seat, kind, self.wall, self.riichi[seat], self.melds[seat], self.kans,
             len(self.reds[seat]), win_red, open_tanyao=self.rules.open_tanyao,
             ippatsu=self.ippatsu[seat], double_riichi=self.double_riichi[seat],
+            dealer=self.dealer, round_wind=self.round_wind,
         )
 
     # JSON-like comment
@@ -377,10 +380,10 @@ class FastRound:
         riichi = self.riichi[seat]
         dora = count_dora(full_counts(hand, self.melds[seat]), self.wall, riichi, self.kans)
         dora += len(self.reds[seat])
-        tenhou, chiihou = first_draw_flags(seat, self.discards, self.calls)
+        tenhou, chiihou = first_draw_flags(seat, self.discards, self.calls, self.dealer)
         return tsumo_context(seat, riichi=riichi, dora=dora, open_tanyao=self.rules.open_tanyao,
                              ippatsu=self.ippatsu[seat], double_riichi=self.double_riichi[seat],
-                             tenhou=tenhou, chiihou=chiihou)
+                             tenhou=tenhou, chiihou=chiihou, dealer=self.dealer, round_wind=self.round_wind)
 
     # JSON-like comment
     # {

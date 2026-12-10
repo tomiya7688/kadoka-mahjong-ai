@@ -114,9 +114,11 @@ def ron_candidates(hands, discards, riichi, wall, discarder: int, kind: int) -> 
 # }
 def ron_points(counts13, seat: int, kind: int, wall, riichi: bool, melds=(), kans: int = 0,
                reds: int = 0, win_red: bool = False, open_tanyao: bool = True,
-               ippatsu: bool = False, double_riichi: bool = False) -> Score | None:
+               ippatsu: bool = False, double_riichi: bool = False,
+               dealer: int = 0, round_wind: int = 0) -> Score | None:
     counts = list(counts13)
     counts[kind] += 1
     dora = count_dora(full_counts(counts, melds), wall, riichi, kans) + reds + (1 if win_red else 0)
     return win_score(counts, melds, kind, ron_context(
-        seat, riichi=riichi, dora=dora, open_tanyao=open_tanyao, ippatsu=ippatsu, double_riichi=double_riichi))
+        seat, riichi=riichi, dora=dora, open_tanyao=open_tanyao, ippatsu=ippatsu, double_riichi=double_riichi,
+        dealer=dealer, round_wind=round_wind))

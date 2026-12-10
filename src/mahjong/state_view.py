@@ -236,9 +236,9 @@ def build_view(state: RoundState, seat: int, discarder: int | None = None) -> St
     return StateView(
         seat=seat,
         turn=state.turn,
-        dealer=seat == 0,
-        round_wind=0,
-        seat_wind=seat,
+        dealer=seat == state.dealer,
+        round_wind=state.round_wind,
+        seat_wind=(seat - state.dealer) % SEAT_COUNT,
         own_hand=own_hand,
         own_melds=tuple((kind_type, kind) for kind_type, kind in melds),
         discards=tuple(tuple(discards) for discards in state.discards),

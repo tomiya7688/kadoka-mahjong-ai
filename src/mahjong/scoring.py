@@ -541,10 +541,12 @@ def _round_up_100(value: int) -> int:
 # }
 def tsumo_context(seat: int, riichi: bool = False, dora: int = 0, open_tanyao: bool = True,
                   ippatsu: bool = False, double_riichi: bool = False,
-                  tenhou: bool = False, chiihou: bool = False) -> Context:
+                  tenhou: bool = False, chiihou: bool = False,
+                  dealer: int = 0, round_wind: int = 0) -> Context:
+    # 自風は、親からの距離（親は東、その次が南）。四人麻雀なので4で割った余り
     return Context(riichi=riichi, ippatsu=ippatsu, double_riichi=double_riichi, tenhou=tenhou,
-                   chiihou=chiihou, tsumo=True, dealer=seat == 0, round_wind=0, seat_wind=seat, dora=dora,
-                   open_tanyao=open_tanyao)
+                   chiihou=chiihou, tsumo=True, dealer=seat == dealer, round_wind=round_wind,
+                   seat_wind=(seat - dealer) % 4, dora=dora, open_tanyao=open_tanyao)
 
 
 # JSON-like comment
@@ -561,13 +563,13 @@ def tsumo_context(seat: int, riichi: bool = False, dora: int = 0, open_tanyao: b
 #     "地和は、子の第一自摸で、親の第一打だけが捨てられていて、鳴きも無い"
 #   ]
 # }
-def first_draw_flags(turn: int, discards, calls: int) -> tuple[bool, bool]:
+def first_draw_flags(turn: int, discards, calls: int, dealer: int = 0) -> tuple[bool, bool]:
     if calls != 0:
         return False, False
-    if turn == 0 and not any(discards):
+    if turn == dealer and not any(discards):
         return True, False
     # 地和: 子（親以外）の第一自摸。鳴きが無く、その子がまだ打牌していなければ成立する（親の第一打の後）
-    if turn != 0 and not discards[turn]:
+    if turn != dealer and not discards[turn]:
         return False, True
     return False, False
 
@@ -597,9 +599,12 @@ def _is_winning_shape(counts) -> bool:
 #   "補足": ["門前のロンは符に10を加える（scoring の計算で扱う）"]
 # }
 def ron_context(seat: int, riichi: bool = False, dora: int = 0, open_tanyao: bool = True,
-                ippatsu: bool = False, double_riichi: bool = False) -> Context:
+                ippatsu: bool = False, double_riichi: bool = False,
+                dealer: int = 0, round_wind: int = 0) -> Context:
+    # 自風は、親からの距離（親は東、その次が南）。四人麻雀なので4で割った余り
     return Context(riichi=riichi, ippatsu=ippatsu, double_riichi=double_riichi, tsumo=False,
-                   dealer=seat == 0, round_wind=0, seat_wind=seat, dora=dora, open_tanyao=open_tanyao)
+                   dealer=seat == dealer, round_wind=round_wind, seat_wind=(seat - dealer) % 4,
+                   dora=dora, open_tanyao=open_tanyao)
 
 
 # JSON-like comment
