@@ -8,6 +8,9 @@ from dataclasses import dataclass
 from mahjong.hand import waits
 from mahjong.nagashi import nagashi_payments
 
+# 本場1本あたりの支払い（ロンは放銃者が3本分、ツモは各家が1本分ずつ払う）
+HONBA_POINTS = 100
+
 # 立直棒の点数（立直の宣言のたびに1000点を供託する）
 RIICHI_DEPOSIT = 1000
 # 流局の聴牌料の合計（聴牌者と不聴者で分ける。採用ルールの荒牌平局）
@@ -40,7 +43,8 @@ class Settlement:
 #     "ツモなら、支払いの内訳どおりに他家から受け取る",
 #     "ロンなら、放銃者から和了点数を受け取る（2家のロンはそれぞれ）",
 #     "供託は和了者が受け取る（2家のロンは最初の和了者）",
-#     "流局なら、聴牌者と不聴者の間で聴牌料を移す（3000点を分け合う）"
+#     "流局なら、聴牌者と不聴者の間で聴牌料を移す（3000点を分け合う）",
+#     "和了なら本場を加える（ロンは放銃者が300点 × 本場、ツモは各家が100点 × 本場）"
 #   ],
 #   "引数": {
 #     "result": "局の結果（(\"tsumo\", 和了した家)、(\"ron\", 和了した家の列, 捨てた家)、(\"ryukyoku\",)）",
@@ -49,14 +53,17 @@ class Settlement:
 #     "scores": "和了した家ごとの点数（Score の辞書）",
 #     "points": "精算前の家ごとの持ち点",
 #     "pot": "精算前の供託",
-#     "melds": "家ごとの副露の列（流局の聴牌判定に使う。省略時は副露なし）"
+#     "melds": "家ごとの副露の列（流局の聴牌判定に使う。省略時は副露なし）",
+#     "dealer": "親の座席（既定は0。ツモの支払いの親に使う）",
+#     "honba": "本場の数（既定は0。流局では払わない）"
 #   },
 #   "戻り値": { "settlement": "精算の結果" },
 #   "エラー": { "ValueError": "局の結果がない、または和了の点数が足りない" },
 #   "副作用": { "なし": "引数を変えず、新しい値を返す" },
 #   "補足": ["持ち点の合計と供託の合計は、精算の前後で変わらない"]
 # }
-def settle(result, hand_counts, riichi, scores, points, pot, melds=None, dealer: int = 0) -> Settlement:
+def settle(result, hand_counts, riichi, scores, points, pot, melds=None, dealer: int = 0,
+           honba: int = 0) -> Settlement:
     if result is None:
         raise ValueError("局の結果がありません")
     pts = list(points)
@@ -79,18 +86,21 @@ def settle(result, hand_counts, riichi, scores, points, pot, melds=None, dealer:
     if kind == "tsumo":
         winner = result[1]
         score = _need(scores, winner)
+        # 本場の分は、払う家ごとに加える（ツモは各家が本場1本分ずつ払う）
         for who, amount in _tsumo_payers(score, winner, dealer):
-            pts[who] -= amount
-            pts[winner] += amount
+            pts[who] -= amount + HONBA_POINTS * honba
+            pts[winner] += amount + HONBA_POINTS * honba
         pts[winner] += pot_total
         return Settlement(points=tuple(pts), pot=0, winners=(winner,))
 
     if kind == "ron":
         winners, discarder = result[1], result[2]
+        # ロンの本場は、放銃者が和了者ごとに3本分（300点 × 本場）を払う
+        honba_bonus = HONBA_POINTS * 3 * honba
         for seat in winners:
             score = _need(scores, seat)
-            pts[seat] += score.total
-            pts[discarder] -= score.total
+            pts[seat] += score.total + honba_bonus
+            pts[discarder] -= score.total + honba_bonus
         # 供託は、最初の和了者が受け取る
         pts[winners[0]] += pot_total
         return Settlement(points=tuple(pts), pot=0, winners=tuple(winners))
