@@ -26,7 +26,7 @@ def test_same_seed_gives_same_points_and_ranks():
     first = run_hanchan(3, [pick_min_shanten] * 4, length="south")
     second = run_hanchan(3, [pick_min_shanten] * 4, length="south")
     assert first == second
-    assert _ranks(first) == _ranks(second)
+    assert _ranks(first.points) == _ranks(second.points)
 
 
 @pytest.mark.parametrize("length", ["east", "south"])
@@ -34,10 +34,23 @@ def test_game_finishes_and_conserves_points(length):
     # 東風戦・東南戦を終局まで回し、例外が出ないこと。
     # 合計の保存: 精算は点棒を移すだけで、供託は次の局へ持ち越し、終局時に1位へ加える。
     # そのため、最終点数の合計は 開始点 × 4 と一致する（本場の支払いも点棒の移動）。
-    points = run_hanchan(1, [pick_min_shanten] * 4, length=length)
+    result = run_hanchan(1, [pick_min_shanten] * 4, length=length)
+    points = result.points
     assert len(points) == 4
     assert all(isinstance(p, int) and not isinstance(p, bool) for p in points)
     assert sum(points) == TOTAL_POINTS, points
+
+
+def test_result_lists_every_round_in_order():
+    # 結果の局の列: 回した局の数が1以上で、最初の局は親0・本場0から始まり、親と本場は範囲内にある
+    result = run_hanchan(1, [pick_min_shanten] * 4, length="east")
+    assert len(result.rounds) >= 1
+    first = result.rounds[0]
+    assert (first.dealer, first.honba) == (0, 0)
+    for log in result.rounds:
+        assert log.dealer in range(4)
+        assert log.honba >= 0
+        assert all(seat in range(4) for seat in log.winners)
 
 
 def test_league_play_returns_one_ok_record(tmp_path):

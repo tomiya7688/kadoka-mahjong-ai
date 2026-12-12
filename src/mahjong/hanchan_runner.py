@@ -6,6 +6,7 @@ hanchan.advance で進める。終局したら standings で最終点数を出�
 """
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
 from mahjong.hand import waits
 from mahjong.hanchan import (
@@ -27,6 +28,36 @@ from mahjong.settlement import Settlement, settle
 MAX_ROUNDS_PER_HANCHAN = 200
 # 牌の種類の数
 KIND_COUNT = 34
+
+
+# JSON-like comment
+# {
+#   "責務": { "RoundLog": "半荘の中の1局の結果（親、本場、和了した家）を保持する" },
+#   "フィールド": {
+#     "dealer": "その局の親の座席",
+#     "honba": "その局の本場の数",
+#     "winners": "和了した家の座席の列（流局なら空）"
+#   }
+# }
+@dataclass(frozen=True)
+class RoundLog:
+    dealer: int
+    honba: int
+    winners: tuple[int, ...]
+
+
+# JSON-like comment
+# {
+#   "責務": { "HanchanResult": "半荘の結果（最終点数、局数、各局の結果）を保持する" },
+#   "フィールド": {
+#     "points": "座席0〜3の最終点数（残った供託を1位に加えた後）",
+#     "rounds": "回した局の列（連荘も1局として数える、順番どおり）"
+#   }
+# }
+@dataclass(frozen=True)
+class HanchanResult:
+    points: tuple[int, ...]
+    rounds: tuple[RoundLog, ...]
 
 
 # JSON-like comment
@@ -123,7 +154,7 @@ def _settle_round(state: RoundState, hanchan: HanchanState) -> tuple[Settlement,
 #     "start_points": "開始点",
 #     "rules": "局のルールの設定（既定は DEFAULT_RULES）"
 #   },
-#   "戻り値": { "points": "座席0〜3の最終点数（返し点の差ではなく、残った供託を1位に加えた点数。合計は 開始点 × 4）" },
+#   "戻り値": { "result": "HanchanResult。最終点数（残った供託を1位に加えた後。合計は 開始点 × 4）と、回した局の列" } },
 #   "エラー": {
 #     "ValueError": "AI が4家分でない、半荘の長さが不正",
 #     "RuntimeError": "局の数が上限（MAX_ROUNDS_PER_HANCHAN）を超えても終局しなかった",
@@ -141,21 +172,24 @@ def run_hanchan(
     length: str = "south",
     start_points: int = START_POINTS,
     rules: RuleSet = DEFAULT_RULES,
-) -> tuple[int, ...]:
+) -> HanchanResult:
     if len(policies) != SEAT_COUNT:
         raise ValueError(f"AI は4家分が必要（今は {len(policies)} 家）")
     state = start_hanchan(length, start_points)
+    logs: list[RoundLog] = []
     for played in range(MAX_ROUNDS_PER_HANCHAN):
         round_state = run_round(
             _round_seed(seed, played), list(policies), rules,
             dealer=state.dealer, round_wind=round_wind(state.round_index),
         )
         settlement, draw, winner_is_dealer, dealer_tenpai = _settle_round(round_state, state)
+        logs.append(RoundLog(state.dealer, state.honba, tuple(settlement.winners)))
         state = advance(
             state, settlement=settlement, dealer_tenpai=dealer_tenpai,
             winner_is_dealer=winner_is_dealer, draw=draw,
         )
         if state.finished:
             rows = standings(state, RETURN_POINTS, start_points)
-            return tuple(final for _seat, _rank, final, _score in rows)
+            points = tuple(final for _seat, _rank, final, _score in rows)
+            return HanchanResult(points, tuple(logs))
     raise RuntimeError(f"局の数の上限 {MAX_ROUNDS_PER_HANCHAN} を超えても、半荘が終わらなかった")
