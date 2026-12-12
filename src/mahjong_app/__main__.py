@@ -18,7 +18,7 @@ from mahjong_app.serve import make_http_server, make_tcp_server, serve_stdio
 # JSON-like comment
 # {
 #   "責務": { "main": "コマンドラインの引数を読み、指定の経路で AI を動かす" },
-#   "処理": ["serve の下で --stdio、--tcp、--http のどれか1つを選ぶ", "指定の経路で待ち受けを始める"],
+#   "処理": ["先頭が league なら、残りの引数をそのまま league_cli.main_league に渡す（--help も転送する）", "serve の下で --stdio、--tcp、--http のどれか1つを選ぶ", "指定の経路で待ち受けを始める"],
 #   "引数": { "argv": "コマンドラインの引数（省略時は実際の引数）" },
 #   "戻り値": { "status": "終了コード（0 は正常）" }
 # }
@@ -34,6 +34,13 @@ def main(argv=None) -> int:
     group.add_argument("--http", metavar="HOST:PORT", help="HTTP の JSON API")
     serve.add_argument("--token-file", metavar="FILE", help="HTTP の認証トークンを書いたファイル（外部に開くとき必須）")
     serve.add_argument("--ai", metavar="PATH:FUNC", help="打牌の方針（関数は 手牌の枚数の列, 副露の数 を受け取り、打牌の種類を返す）")
+    # 表示のためだけに登録する。実際の解析は main の先頭で league_cli へ渡す
+    sub.add_parser("league", help="AI のリーグ（register・run・summary）", add_help=False)
+    raw_args = sys.argv[1:] if argv is None else list(argv)
+    if raw_args and raw_args[0] == "league":
+        # --help を含む残りの引数を、そのまま league_cli の解析器へ渡す
+        from mahjong_app.league_cli import main_league
+        return main_league(raw_args[1:])
     args = parser.parse_args(argv)
     if args.command == "botzone":
         from mahjong_app.botzone import run_botzone
