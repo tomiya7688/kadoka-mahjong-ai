@@ -36,7 +36,8 @@ MAX_STEPS_PER_ROUND = 1000
 #   },
 #   "副作用": "AI の関数を呼び出す（AI の中の副作用は、その AI の責任）"
 # }
-def run_round(seed: int, policies: list, rules: RuleSet = DEFAULT_RULES) -> RoundState:
+def run_round(seed: int, policies: list, rules: RuleSet = DEFAULT_RULES, dealer: int = 0,
+              round_wind: int = 0) -> RoundState:
     if len(policies) != 4:
         raise ValueError(f"AI は4家分が必要（今は {len(policies)} 家）")
 
@@ -44,7 +45,7 @@ def run_round(seed: int, policies: list, rules: RuleSet = DEFAULT_RULES) -> Roun
         # 行動する家の視点で状態ビューを作り、その家の AI に選ばせる
         return checked_decision(policies[seat], build_view(state, seat, discarder))
 
-    state = start_round(seed, rules)
+    state = start_round(seed, rules, dealer, round_wind)
     for _ in range(MAX_STEPS_PER_ROUND):
         if state.result is not None:
             return state

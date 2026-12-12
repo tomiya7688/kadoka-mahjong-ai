@@ -90,6 +90,9 @@ class RoundState:
     calls: int = 0
     # 家ごとの流し満貫の条件（么九牌だけを捨て、1枚も鳴かれていない）
     nagashi: tuple[bool, ...] = (True,) * SEAT_COUNT
+    # 親の座席と場風（0 は東、1 は南）。既定は従来どおり親 0・東場
+    dealer: int = 0
+    round_wind: int = 0
 
 
 # JSON-like comment
@@ -104,7 +107,10 @@ class RoundState:
 Decide = Callable[[RoundState, int, int | None], dict]
 
 
-def start_round(seed: int, rules: RuleSet = DEFAULT_RULES) -> RoundState:
+def start_round(seed: int, rules: RuleSet = DEFAULT_RULES, dealer: int = 0, round_wind: int = 0) -> RoundState:
+    # 親と場風の指定を検査する（座席は0〜3）
+    if not 0 <= dealer < SEAT_COUNT:
+        raise ValueError("親の座席は0〜3です")
     # 牌山を作り（赤い5の設定に従う）、先頭から13枚ずつ配る
     wall = build_wall(seed, rules.red_fives)
     hands = tuple(
@@ -120,11 +126,13 @@ def start_round(seed: int, rules: RuleSet = DEFAULT_RULES) -> RoundState:
         wall=wall,
         hands=hands,
         discards=tuple(() for _ in range(SEAT_COUNT)),
-        turn=0,
+        turn=dealer,
         draw_pos=HAND_SIZE * SEAT_COUNT,
         rinshan_pos=len(wall) - DEAD_WALL_SIZE,
         reds=reds,
         rules=rules,
+        dealer=dealer,
+        round_wind=round_wind,
     )
 
 
@@ -386,6 +394,7 @@ def _resolve(state: RoundState, discarder: int, kind: int, decide: Decide | None
             discarder, kind, state.melds, state.kans, red_counts, state.discard_red[discarder][-1],
             open_tanyao=state.rules.open_tanyao,
             ippatsu=state.ippatsu, double_riichi=state.double_riichi,
+            dealer=state.dealer, round_wind=state.round_wind,
         )
         # フリテンで見逃した家は、同巡（立直中は局の終わり）までロンできない
         passed = list(state.passed)
@@ -489,6 +498,7 @@ def _added_kan_robbed(state: RoundState, turn: int, kind: int):
         counts_all, state.discards, state.riichi, state.passed, state.wall, turn, kind,
         state.melds, state.kans, red_counts, False, open_tanyao=state.rules.open_tanyao,
         ippatsu=state.ippatsu, double_riichi=state.double_riichi,
+        dealer=state.dealer, round_wind=state.round_wind,
     )
     passed = list(state.passed)
     for seat in blocked:
@@ -563,6 +573,7 @@ def ron_score(state: RoundState, seat: int):
         _counts(state.hands[seat]), seat, kind, state.wall, state.riichi[seat], state.melds[seat], state.kans,
         len(state.reds[seat]), win_red, open_tanyao=state.rules.open_tanyao,
         ippatsu=state.ippatsu[seat], double_riichi=state.double_riichi[seat],
+        dealer=state.dealer, round_wind=state.round_wind,
     )
 
 
@@ -574,12 +585,12 @@ def ron_score(state: RoundState, seat: int):
 # }
 def _tsumo_context(state: RoundState, counts: list[int]):
     riichi = state.riichi[state.turn]
-    tenhou, chiihou = first_draw_flags(state.turn, state.discards, state.calls)
+    tenhou, chiihou = first_draw_flags(state.turn, state.discards, state.calls, state.dealer)
     dora = count_dora(full_counts(counts, state.melds[state.turn]), state.wall, riichi, state.kans)
     dora += len(state.reds[state.turn])
     return tsumo_context(state.turn, riichi=riichi, dora=dora, open_tanyao=state.rules.open_tanyao,
                          ippatsu=state.ippatsu[state.turn], double_riichi=state.double_riichi[state.turn],
-                         tenhou=tenhou, chiihou=chiihou)
+                         tenhou=tenhou, chiihou=chiihou, dealer=state.dealer, round_wind=state.round_wind)
 
 
 # JSON-like comment

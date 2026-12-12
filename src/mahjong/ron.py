@@ -46,7 +46,9 @@ def is_furiten(counts13, discards, melds=()) -> bool:
 #     "wall": "牌山（136枚）",
 #     "discarder": "捨てた家の座席",
 #     "kind": "捨てた牌の種類",
-#     "melds": "家ごとの副露の列"
+#     "melds": "家ごとの副露の列",
+#     "dealer": "親の座席（役と点数の判定に使う。既定は 0）",
+#     "round_wind": "場風（0 は東、1 は南。役と点数の判定に使う。既定は 0）"
 #   },
 #   "戻り値": {
 #     "seats": "ロンできる座席の列（捨てた家の次から順）",
@@ -56,7 +58,8 @@ def is_furiten(counts13, discards, melds=()) -> bool:
 # }
 def ron_check(hands, discards, riichi, passed, wall, discarder: int, kind: int, melds=NO_MELDS, kans: int = 0,
               red_counts=(0, 0, 0, 0), win_red: bool = False, open_tanyao: bool = True,
-              ippatsu=None, double_riichi=None):
+              ippatsu=None, double_riichi=None, dealer: int = 0, round_wind: int = 0):
+    # 親と場風を渡し、ロンできるかの判定を、点数の計算と同じ条件で行う（役が無いロンを合法にしない）
     seats: list[int] = []
     blocked: list[int] = []
     for step in range(1, SEAT_COUNT):
@@ -70,7 +73,8 @@ def ron_check(hands, discards, riichi, passed, wall, discarder: int, kind: int, 
             continue
         if ron_points(hand, seat, kind, wall, riichi[seat], seat_melds, kans, red_counts[seat], win_red,
                       open_tanyao=open_tanyao, ippatsu=bool(ippatsu and ippatsu[seat]),
-                      double_riichi=bool(double_riichi and double_riichi[seat])) is None:
+                      double_riichi=bool(double_riichi and double_riichi[seat]),
+                      dealer=dealer, round_wind=round_wind) is None:
             continue
         if passed[seat] or is_furiten(hand, discards[seat], seat_melds):
             blocked.append(seat)
@@ -114,9 +118,11 @@ def ron_candidates(hands, discards, riichi, wall, discarder: int, kind: int) -> 
 # }
 def ron_points(counts13, seat: int, kind: int, wall, riichi: bool, melds=(), kans: int = 0,
                reds: int = 0, win_red: bool = False, open_tanyao: bool = True,
-               ippatsu: bool = False, double_riichi: bool = False) -> Score | None:
+               ippatsu: bool = False, double_riichi: bool = False,
+               dealer: int = 0, round_wind: int = 0) -> Score | None:
     counts = list(counts13)
     counts[kind] += 1
     dora = count_dora(full_counts(counts, melds), wall, riichi, kans) + reds + (1 if win_red else 0)
     return win_score(counts, melds, kind, ron_context(
-        seat, riichi=riichi, dora=dora, open_tanyao=open_tanyao, ippatsu=ippatsu, double_riichi=double_riichi))
+        seat, riichi=riichi, dora=dora, open_tanyao=open_tanyao, ippatsu=ippatsu, double_riichi=double_riichi,
+        dealer=dealer, round_wind=round_wind))
