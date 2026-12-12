@@ -64,6 +64,23 @@
 - 集計: 平均順位、平均点（1半荘あたり）、1位率、対戦数。
 - 強さの推定（レーティング）は未決定（後述）。
 
+### CLI
+
+`python -m mahjong_app league` の下に、次の3つの操作を置く。
+
+- `register`: AI を台帳に登録する。`--registry FILE --name NAME --spec SPEC --rules PRESET [--version N]`。台帳は JSON Lines に追記する。名前は台帳で一意。
+- `run`: 対戦を回す。`--registry FILE --store FILE --mode {roundrobin,random,specified} --seed N --rules PRESET [--count N] [--games-per-combo K] [--combo A,B,C,D ...] [--timeout SEC]`。
+  - `roundrobin`: 全ての組を、座席の並びを回転させて回す（`schedule_round_robin`）。
+  - `random`: `--count` 組を、シードから選ぶ（`schedule_random`）。
+  - `specified`: `--combo` で書いた組を、`--games-per-combo` 回ずつ回す（`schedule_specified`）。
+  - 対戦は `build_matches` で作り、`make_play` を `run_league` に渡す。結果は `--store` に追記する。既に記録済みの対戦は回さない。
+- `summary`: 記録を読み、AI ごとの集計（平均順位、平均点、1位率、対戦数）を表示する。`--store FILE`。
+
+各操作の終了コードは、正常を 0、入力の誤り（台帳にない名前、不正なルール、座席の重複）を 2 とする。
+
+- 対戦の制限時間（`--timeout`）の既定は無制限とする。1手の上限（2 秒）は HTTP の差し込み口の値で、1対戦（半荘）の上限とは別に決める。
+CLI の入出力は、標準出力に表形式（または JSON 1行）で結果を出す。
+
 ### 再現
 
 - 1つの対戦の記録は、AI の登録（名前と版）、ルールのプリセット、シードの列、結果を持つ。
@@ -95,7 +112,7 @@
 - 未実装:
   - 対戦の中身（半荘）: `src/mahjong_app/league_play.py` の `make_play` で接続済み（`run_hanchan` を使い、点棒・親・本場・終局は [半荘の進行](hanchan.md) に従う）。
   - 壊れた行（書き込み中の停止で末尾が途中で切れた行）の読み飛ばしと回復。読み込みの処理（CLI の単位）で決めます。
-  - AI の読み込みと CLI。
+  - 利用者向けの CLI（下の「CLI」）。
 - 集計の注意: 座席の均等は組み合わせの側で保証します（総当たりと指定は厳密に、ランダムは近づける）。順位は、点数の高い順（同点は座席番号の小さい方が上）で決めます。
 
 ## テスト（計画）

@@ -34,11 +34,16 @@ def main(argv=None) -> int:
     group.add_argument("--http", metavar="HOST:PORT", help="HTTP の JSON API")
     serve.add_argument("--token-file", metavar="FILE", help="HTTP の認証トークンを書いたファイル（外部に開くとき必須）")
     serve.add_argument("--ai", metavar="PATH:FUNC", help="打牌の方針（関数は 手牌の枚数の列, 副露の数 を受け取り、打牌の種類を返す）")
+    league = sub.add_parser("league", help="AI のリーグ（register・run・summary）", add_help=False)
+    league.add_argument("league_args", nargs=argparse.REMAINDER, help="league の下位コマンドと引数")
     args = parser.parse_args(argv)
     if args.command == "botzone":
         from mahjong_app.botzone import run_botzone
         print(run_botzone(sys.stdin.read()))
         return 0
+    if args.command == "league":
+        from mahjong_app.league_cli import main_league
+        return main_league(args.league_args)
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(asctime)s %(message)s")
     policy = load_policy(args.ai) if args.ai else None
 
