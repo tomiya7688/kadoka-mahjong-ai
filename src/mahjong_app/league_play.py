@@ -35,7 +35,8 @@ def make_play(registry: Registry) -> Callable[[MatchSpec], tuple[int, ...]]:
     #   "処理": [
     #     "座席の組を台帳に照らして検査する",
     #     "座席ごとに AI の関数を読み直し、列にする",
-    #     "ルールのプリセットを引き、run_hanchan を対戦のシードで呼び、最終点数を返す"
+    #     "ルールのプリセットを引き、run_hanchan を対戦のシードで呼び、最終点数を返す",
+    #     "最後に（例外が起きても）読み込んだ各座席の方針の close() を、あれば呼ぶ"
     #   ],
     #   "引数": { "match": "対戦の入力（座席の AI の名前、シード、ルール）" },
     #   "戻り値": { "points": "座席0〜3の最終点数（4つの整数）" },
@@ -43,8 +44,18 @@ def make_play(registry: Registry) -> Callable[[MatchSpec], tuple[int, ...]]:
     # }
     def play(match: MatchSpec) -> tuple[int, ...]:
         check_group(registry, match.seats)
-        policies = [load_policy(registry.entries[name].spec) for name in match.seats]
-        result = run_hanchan(match.seed, policies, rules=preset(match.rules))
-        return result.points
+        # 読み込んだ方針を、例外の有無にかかわらず対戦の終わりに閉じるための列
+        policies: list = []
+        try:
+            for name in match.seats:
+                policies.append(load_policy(registry.entries[name].spec))
+            result = run_hanchan(match.seed, policies, rules=preset(match.rules))
+            return result.points
+        finally:
+            # 外部プロセスの AI（close を持つもの）だけ終了させる。関数の AI は何もしない
+            for policy in policies:
+                close = getattr(policy, "close", None)
+                if callable(close):
+                    close()
 
     return play

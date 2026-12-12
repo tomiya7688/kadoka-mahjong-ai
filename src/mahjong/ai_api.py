@@ -19,21 +19,29 @@ class IllegalDecision(Exception):
 
 # JSON-like comment
 # {
-#   "責務": { "load_policy": "「ファイルのパス:関数名」の指定から、AI の関数を読み込む" },
+#   "責務": { "load_policy": "指定から AI の関数を読み込む。「exec:」で始まれば外部プロセスの AI を起動し、それ以外は「ファイルのパス:関数名」として読む" },
 #   "処理": [
-#     "最後の「:」で、パスと関数名に分ける",
+#     "指定が「exec:」で始まれば、後ろを起動コマンドとして ExternalPolicy を作って返す（プロセスは読み込みのときに起動する）",
+#     "そうでなければ、最後の「:」で、パスと関数名に分ける",
 #     "ファイルを Python のモジュールとして読む",
 #     "関数名の属性を取り出し、呼び出せるかを確かめる"
 #   ],
-#   "引数": { "spec": "「ファイルのパス:関数名」（例: my_ai.py:decide）" },
-#   "戻り値": { "policy": "状態ビューを受け取り、行動の辞書を返す関数" },
+#   "引数": { "spec": "「ファイルのパス:関数名」（例: my_ai.py:decide）、または「exec:起動コマンド」（例: exec:python3 my_bot.py）" },
+#   "戻り値": { "policy": "状態ビューを受け取り、行動の辞書を返す関数（外部プロセスの場合は close() を持つ ExternalPolicy）" },
 #   "エラー": {
-#     "ValueError": "指定の形が違う、関数名がない、呼び出せない",
+#     "ValueError": "指定の形が違う、関数名がない、呼び出せない、起動コマンドが空",
 #     "FileNotFoundError": "ファイルが無い"
 #   },
-#   "副作用": "指定のファイルを Python として実行する（利用者が書いたコードだけを指定すること）"
+#   "副作用": "指定のファイルを Python として実行する、または外部プロセスを起動する（利用者が書いたコードだけを指定すること）",
+#   "補足": ["外部プロセスの接続は mahjong.external_ai。循環を避けるため、exec: のときだけ遅延して読む"]
 # }
 def load_policy(spec: str) -> Callable[[StateView], dict]:
+    # 「exec:」の指定は外部プロセスの AI として起動する（標準入出力で接続）
+    if spec.startswith("exec:"):
+        # 循環 import を避けるため、外部プロセスの指定のときだけ読む
+        from mahjong.external_ai import ExternalPolicy
+
+        return ExternalPolicy(spec.removeprefix("exec:"))
     # 最後のコロンで、ファイルのパスと関数名に分ける（Windows の「C:」を壊さないため）
     path_text, sep, func_name = spec.rpartition(":")
     if not sep or not path_text or not func_name:
