@@ -394,6 +394,7 @@ def _resolve(state: RoundState, discarder: int, kind: int, decide: Decide | None
             discarder, kind, state.melds, state.kans, red_counts, state.discard_red[discarder][-1],
             open_tanyao=state.rules.open_tanyao,
             ippatsu=state.ippatsu, double_riichi=state.double_riichi,
+            dealer=state.dealer, round_wind=state.round_wind,
         )
         # フリテンで見逃した家は、同巡（立直中は局の終わり）までロンできない
         passed = list(state.passed)
@@ -497,6 +498,7 @@ def _added_kan_robbed(state: RoundState, turn: int, kind: int):
         counts_all, state.discards, state.riichi, state.passed, state.wall, turn, kind,
         state.melds, state.kans, red_counts, False, open_tanyao=state.rules.open_tanyao,
         ippatsu=state.ippatsu, double_riichi=state.double_riichi,
+        dealer=state.dealer, round_wind=state.round_wind,
     )
     passed = list(state.passed)
     for seat in blocked:

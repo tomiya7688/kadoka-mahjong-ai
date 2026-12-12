@@ -180,6 +180,7 @@ class FastRound:
                 tuple(len(reds) for reds in self.reds), self.discard_red[discarder][-1],
                 open_tanyao=self.rules.open_tanyao,
                 ippatsu=self.ippatsu, double_riichi=self.double_riichi,
+                dealer=self.dealer, round_wind=self.round_wind,
             )
             for seat in blocked:
                 self.passed[seat] = True
@@ -242,6 +243,7 @@ class FastRound:
             self.counts, self.discards, self.riichi, self.passed, self.wall, turn, kind,
             self.melds, self.kans, tuple(len(reds) for reds in self.reds), False,
             open_tanyao=self.rules.open_tanyao, ippatsu=self.ippatsu, double_riichi=self.double_riichi,
+            dealer=self.dealer, round_wind=self.round_wind,
         )
         for seat in blocked:
             self.passed[seat] = True

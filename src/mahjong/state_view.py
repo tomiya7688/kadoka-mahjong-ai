@@ -178,6 +178,7 @@ def window_actions(state: RoundState, seat: int, discarder: int) -> tuple:
         counts_all, state.discards, state.riichi, state.passed, state.wall, discarder, kind,
         state.melds, state.kans, red_counts, state.discard_red[discarder][-1],
         open_tanyao=state.rules.open_tanyao, ippatsu=state.ippatsu, double_riichi=state.double_riichi,
+        dealer=state.dealer, round_wind=state.round_wind,
     )
     actions: list[dict] = []
     if seat in seats:
