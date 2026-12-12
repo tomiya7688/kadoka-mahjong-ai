@@ -141,6 +141,31 @@ def test_rerun_does_not_add_records(tmp_path, capsys):
 
 # JSON-like comment
 # {
+#   "責務": { "test_rerun_same_combo_and_seed_records_zero": "同じ store に同じ --combo と同じ --seed で2回 run すると、2回目は記録が0件になることを確かめる" },
+#   "引数": { "tmp_path": "一時のフォルダ", "capsys": "標準出力を読む器具" },
+#   "処理": ["4人を登録し、specified の1組を --seed 0 で1回回す", "同じ命令をもう一度回し、出力の件数を見る"],
+#   "戻り値": [],
+#   "期待": "1回目は記録 1 件以上、2回目は「記録した対戦: 0 件」で行数は変わらない"
+# }
+def test_rerun_same_combo_and_seed_records_zero(tmp_path, capsys):
+    registry_path = tmp_path / "registry.jsonl"
+    store = tmp_path / "store.jsonl"
+    _register_all(registry_path, ["a", "b", "c", "d"])
+    argv = [
+        "run", "--registry", str(registry_path), "--store", str(store),
+        "--mode", "specified", "--combo", "a,b,c,d", "--games-per-combo", "3",
+        "--seed", "0", "--rules", "jantama_ranked",
+    ]
+    assert _run_cli(argv) == 0
+    assert "記録した対戦: 3 件" in capsys.readouterr().out
+    first = store.read_text(encoding="utf-8")
+    assert _run_cli(argv) == 0
+    assert "記録した対戦: 0 件" in capsys.readouterr().out
+    assert store.read_text(encoding="utf-8") == first
+
+
+# JSON-like comment
+# {
 #   "責務": { "test_run_specified_unknown_name_is_exit_2": "台帳にない名前を --combo に書いたら、終了コード 2 で標準エラーに出ることを確かめる" },
 #   "引数": { "tmp_path": "一時のフォルダ", "capsys": "標準エラーを読む器具" },
 #   "処理": ["3人を登録し、4人目に未登録の名前を書いて run する"],
@@ -263,3 +288,68 @@ def test_top_level_league_command_dispatches(tmp_path, capsys):
 
     assert main(["league", "summary", "--store", str(tmp_path / "none.jsonl")]) == 0
     assert "平均順位" in capsys.readouterr().out
+
+
+# JSON-like comment
+# {
+#   "責務": { "test_top_level_league_help_exits_zero": "python -m mahjong_app league --help と league run --help が、終了コード 0 で操作一覧を表示することを確かめる" },
+#   "引数": { "capsys": "標準出力を読む器具" },
+#   "処理": ["__main__.main に league --help と league run --help を渡す", "標準出力に下位コマンドの名前があるかを見る"],
+#   "戻り値": [],
+#   "期待": "どちらも終了コード 0、league --help には register・run・summary が出る"
+# }
+def test_top_level_league_help_exits_zero(capsys):
+    from mahjong_app.__main__ import main
+
+    assert main(["league", "--help"]) == 0
+    help_text = capsys.readouterr().out
+    for name in ("register", "run", "summary"):
+        assert name in help_text
+    assert main(["league", "run", "--help"]) == 0
+    assert "--start-index" in capsys.readouterr().out
+
+
+# JSON-like comment
+# {
+#   "責務": { "test_summary_skips_truncated_utf8_line": "末尾が UTF-8 の文字の途中で切れた記録があっても、正常な記録を表示して終了コード 0 になることを確かめる" },
+#   "引数": { "tmp_path": "一時のフォルダ", "capsys": "標準出力を読む器具" },
+#   "処理": [
+#     "正常な1件の記録の行を書く",
+#     "日本語の文字の途中（3バイトの文字の先頭2バイト）で切れた行を末尾に書く",
+#     "summary を実行する"
+#   ],
+#   "戻り値": [],
+#   "期待": "終了コード 0、表に a の行が出て対戦数は 1"
+# }
+def test_summary_skips_truncated_utf8_line(tmp_path, capsys):
+    match = MatchSpec(index=0, seed=1, seats=("a", "b", "c", "d"), rules="jantama_ranked")
+    ok_line = json.dumps(MatchRecord(match, "ok", points=FIXED_POINTS, ranks=rank_seats(FIXED_POINTS)).to_json(), ensure_ascii=False)
+    store = tmp_path / "store.jsonl"
+    # 「日」の UTF-8 は e6 97 a5 で、その先頭2バイトだけを書く（途中で切れた末尾）
+    store.write_bytes(ok_line.encode("utf-8") + b'\n{"index": 1, "error": "\xe6\x97')
+    assert main_league(["summary", "--store", str(store)]) == 0
+    out = capsys.readouterr().out
+    line = next(line for line in out.splitlines() if line.startswith("a"))
+    assert line.split()[1] == "1"
+
+
+# JSON-like comment
+# {
+#   "責務": { "test_run_with_other_seed_records_on_same_store": "同じ記録に --seed を変えて2回 run すると、2回目も記録が増えることを確かめる" },
+#   "引数": { "tmp_path": "一時のフォルダ", "capsys": "標準出力を読む器具" },
+#   "処理": ["総当たりを seed 0 で回す", "同じ店に seed 1 で回し、記録の件数と番号の重なりを見る"],
+#   "戻り値": [],
+#   "期待": "2回目は24件記録され、番号は重ならず全部で48件"
+# }
+def test_run_with_other_seed_records_on_same_store(tmp_path, capsys):
+    registry_path = tmp_path / "registry.jsonl"
+    store = tmp_path / "store.jsonl"
+    _register_all(registry_path, ["a", "b", "c", "d"])
+    base = ["run", "--registry", str(registry_path), "--store", str(store), "--mode", "roundrobin", "--rules", "jantama_ranked"]
+    assert _run_cli(base + ["--seed", "0"]) == 0
+    capsys.readouterr()
+    assert _run_cli(base + ["--seed", "1"]) == 0
+    assert "記録した対戦: 24 件" in capsys.readouterr().out
+    indexes = [record.match.index for record in _read_records(store)]
+    assert len(indexes) == 48
+    assert len(set(indexes)) == 48

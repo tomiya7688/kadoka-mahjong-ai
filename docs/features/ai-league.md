@@ -3,8 +3,8 @@
 ## 要約
 
 - 目的: 作った AI を登録し、同じルール・同じ条件で対戦を繰り返して、成績を比べられるようにする。学習の評価と、学習の相手（過去の方針のプール）の基盤になる。
-- 状態: 一部実装（リーグの中核は実装済み。半荘の進行と CLI は未実装）
-- 最終確認日: 2026-12-09
+- 状態: 実装済み（リーグの中核、対戦の接続、CLI。外部 AI の実接続は未実装）
+- 最終確認日: 2026-12-12
 - 親ページ: [設計書の目次](../README.md)
 - 関連機能・ADR: [麻雀ゲーム（対局の実行環境）](mahjong-game.md)、[AIの差し込み口](ai-interface.md)、[AIの接続](game-ai-protocol.md)、[ルールの設定とプリセット](rule-presets.md)、[ADR-0015](../decisions/0015-game-first-direction.md)
 
@@ -66,20 +66,20 @@
 
 ### CLI
 
-`python -m mahjong_app league` の下に、次の3つの操作を置く。
+`python -m mahjong_app league` の下に、次の3つの操作を置きます。
 
-- `register`: AI を台帳に登録する。`--registry FILE --name NAME --spec SPEC --rules PRESET [--version N]`。台帳は JSON Lines に追記する。名前は台帳で一意。
-- `run`: 対戦を回す。`--registry FILE --store FILE --mode {roundrobin,random,specified} --seed N --rules PRESET [--count N] [--games-per-combo K] [--combo A,B,C,D ...] [--timeout SEC]`。
-  - `roundrobin`: 全ての組を、座席の並びを回転させて回す（`schedule_round_robin`）。
-  - `random`: `--count` 組を、シードから選ぶ（`schedule_random`）。
-  - `specified`: `--combo` で書いた組を、`--games-per-combo` 回ずつ回す（`schedule_specified`）。
-  - 対戦は `build_matches` で作り、`make_play` を `run_league` に渡す。結果は `--store` に追記する。既に記録済みの対戦は回さない。
-- `summary`: 記録を読み、AI ごとの集計（平均順位、平均点、1位率、対戦数）を表示する。`--store FILE`。
+- `register`: AI を台帳に登録します。`--registry FILE --name NAME --spec SPEC --rules PRESET [--version N]`。台帳は JSON Lines に追記します。名前は台帳で一意です。
+- `run`: 対戦を回します。`--registry FILE --store FILE --mode {roundrobin,random,specified} --seed N --rules PRESET [--count N] [--games-per-combo K] [--combo A,B,C,D ...] [--timeout SEC]`。
+  - `roundrobin`: 全ての組を、座席の並びを回転させて回します（`schedule_round_robin`）。
+  - `random`: `--count` 組を、シードから選びます（`schedule_random`）。
+  - `specified`: `--combo` で書いた組を、`--games-per-combo` 回ずつ回します（`schedule_specified`）。
+  - 対戦は `build_matches` で作り、`make_play` を `run_league` に渡します。結果は `--store` に追記します。同じシード・座席・ルールの対戦が記録済みなら回しません。新しい対戦の番号は、既存の記録の最大番号の続きにします（`--start-index` で明示できます）。
+- `summary`: 記録を読み、AI ごとの集計（平均順位、平均点、1位率、対戦数）を表示します。`--store FILE`。壊れた行（途中で切れた UTF-8 を含む）は読み飛ばします。
 
-各操作の終了コードは、正常を 0、入力の誤り（台帳にない名前、不正なルール、座席の重複）を 2 とする。
+各操作の終了コードは、正常を 0、入力の誤り（台帳にない名前、不正なルール、座席の重複）を 2 とします。`--help` は操作の一覧を表示して 0 で終わります。
 
-- 対戦の制限時間（`--timeout`）の既定は無制限とする。1手の上限（2 秒）は HTTP の差し込み口の値で、1対戦（半荘）の上限とは別に決める。
-CLI の入出力は、標準出力に表形式（または JSON 1行）で結果を出す。
+- 対戦の制限時間（`--timeout`）の既定は無制限とします。1手の上限（2 秒）は HTTP の差し込み口の値で、1対戦（半荘）の上限とは別に決めます。
+CLI の入出力は、標準出力に表形式（または JSON 1行）で結果を出します。
 
 ### 再現
 
@@ -102,7 +102,9 @@ CLI の入出力は、標準出力に表形式（または JSON 1行）で結果
 
 ## 実装状況
 
-- 実装済み（`src/mahjong_app/league.py`、`tests/test_league.py`）:
+- 実装済み（`src/mahjong_app/league.py`、`src/mahjong_app/league_cli.py`、`tests/test_league.py`、`tests/test_league_cli.py`）:
+  - 対戦の中身（半荘）: `src/mahjong_app/league_play.py` の `make_play` で接続済み（`run_hanchan` を使い、点棒・親・本場・終局は [半荘の進行](hanchan.md) に従う）。
+  - 利用者向けの CLI（上の「CLI」）と、壊れた行（途中で切れた末尾行）の読み飛ばし。
   - AI の台帳: 名前の一意性、ルールのプリセットの検査、JSON Lines への追記と読み直し（壊れた行は行番号付きで誤りにする）。
   - 組み合わせ: 総当たり（反復子で、全体をメモリに置かない）、ランダム（座席の回数の合計が最も少ない並びを選び、座席を均等に近づける）、指定（同じ4人は並べ替えても座席の回転を共有する）。
   - 対戦の入力: シードは番号とリーグのシードから決まり、並列でも同じ結果になる。ルールと4人の組は、対戦を作る前に検査する。
@@ -110,9 +112,7 @@ CLI の入出力は、標準出力に表形式（または JSON 1行）で結果
   - 記録: 追記のみ。末尾に改行が無いファイルへも、行を続けて書かない。版の対応を渡すと、各座席の AI の版の番号を残す（名前は台帳で一意のまま）。同じファイルへの再実行では、記録済みの番号を繰り返さない。別々に作った対戦の列は、続きの番号（`start_index`）で作る。
   - 集計: 同じ番号の記録は1度だけ数える。平均順位、1位と4位の率、平均点、標準誤差。
 - 未実装:
-  - 対戦の中身（半荘）: `src/mahjong_app/league_play.py` の `make_play` で接続済み（`run_hanchan` を使い、点棒・親・本場・終局は [半荘の進行](hanchan.md) に従う）。
-  - 壊れた行（書き込み中の停止で末尾が途中で切れた行）の読み飛ばしと回復。読み込みの処理（CLI の単位）で決めます。
-  - 利用者向けの CLI（下の「CLI」）。
+  - 外部 AI の実接続（起動コマンドの実行と、標準入出力での判断の受け渡し）。
 - 集計の注意: 座席の均等は組み合わせの側で保証します（総当たりと指定は厳密に、ランダムは近づける）。順位は、点数の高い順（同点は座席番号の小さい方が上）で決めます。
 
 ## テスト（計画）

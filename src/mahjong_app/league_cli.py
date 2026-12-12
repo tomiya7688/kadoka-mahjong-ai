@@ -67,8 +67,9 @@ def record_from_json(row: dict) -> MatchRecord:
 #   "責務": { "_read_records": "記録のファイルを読み、集計に使える MatchRecord の列にする" },
 #   "処理": [
 #     "ファイルが無ければ空の列を返す",
-#     "各行を JSON として読み、record_from_json で MatchRecord にする",
-#     "読めない行は飛ばす（リーグの再実行と同じ扱い）"
+#     "ファイルをバイト列で読み、行ごとに UTF-8 にデコードして JSON として読む",
+#     "record_from_json で MatchRecord にする",
+#     "読めない行（UTF-8 の途中で切れた行を含む）は飛ばす（リーグの再実行と同じ扱い）"
 #   ],
 #   "引数": { "store": "記録の JSON Lines のパス" },
 #   "戻り値": { "records": "読み直した対戦の記録の列（ファイルの順）" }
@@ -77,10 +78,12 @@ def _read_records(store: Path) -> list[MatchRecord]:
     if not store.exists():
         return []
     records: list[MatchRecord] = []
-    for line in store.read_text(encoding="utf-8").splitlines():
+    # 全体を一度にデコードすると、末尾の途中で切れた文字で全体が失敗するため、行ごとに扱う
+    for raw_line in store.read_bytes().splitlines():
         try:
+            line = raw_line.decode("utf-8")
             records.append(record_from_json(json.loads(line)))
-        except (ValueError, KeyError, TypeError):
+        except (UnicodeDecodeError, ValueError, KeyError, TypeError):
             continue  # 書き込みの途中で切れた行などは読み飛ばす
     return records
 
@@ -137,20 +140,68 @@ def _cmd_register(args: argparse.Namespace) -> int:
 
 # JSON-like comment
 # {
-#   "責務": { "_cmd_run": "台帳の AI で対戦を組み、回して記録する" },
+#   "責務": { "_next_start_index": "記録の中で使われていない、次の対戦の番号を決める" },
+#   "処理": [
+#     "記録を読み直し、対戦の番号の最大値 + 1 を返す",
+#     "記録が無ければ 0 を返す"
+#   ],
+#   "引数": { "store": "記録の JSON Lines のパス" },
+#   "戻り値": { "start": "新しい対戦の最初の番号" },
+#   "補足": ["別のシードで同じ記録に追記しても、番号が重ならないようにするため"]
+# }
+def _next_start_index(store: Path) -> int:
+    records = _read_records(store)
+    if not records:
+        return 0
+    return max(record.match.index for record in records) + 1
+
+
+# JSON-like comment
+# {
+#   "責務": { "_content_key": "対戦の内容（シード・座席の組・ルール）を、重複判定用のキーにする" },
+#   "処理": ["シード、座席の名前の列、ルールの組を返す"],
+#   "引数": { "match": "対戦の入力（MatchSpec）" },
+#   "戻り値": { "key": "(seed, seats, rules) の組" },
+#   "補足": ["番号は含めない。番号が変わっても同じ内容なら同じキーになるようにするため"]
+# }
+def _content_key(match: MatchSpec) -> tuple:
+    return (match.seed, match.seats, match.rules)
+
+
+# JSON-like comment
+# {
+#   "責務": { "_recorded_contents": "記録済みの対戦の内容のキーを集め、同じ内容の再実行を見分けられるようにする" },
+#   "処理": [
+#     "_read_records で記録を読み直す（壊れた行は読み飛ばされる）",
+#     "各記録の対戦の内容を _content_key のキーにして集合にする"
+#   ],
+#   "引数": { "store": "記録の JSON Lines のパス" },
+#   "戻り値": { "contents": "記録済みの対戦の内容のキーの集合" },
+#   "補足": ["記録が無ければ空の集合を返す"]
+# }
+def _recorded_contents(store: Path) -> set[tuple]:
+    return {_content_key(record.match) for record in _read_records(store)}
+
+
+# JSON-like comment
+# {
+#   "責務": { "_cmd_run": "台帳の AI で対戦を組み、内容が未記録のものだけを回して記録する" },
 #   "処理": [
 #     "台帳を読み、mode に応じて座席の列を作る（roundrobin・random・specified）",
-#     "build_matches で番号とシードを付け、版の対応を作る",
+#     "既定の番号 0 から仮の番号で対戦を組み、_content_key が記録済みの対戦を除く（同じ内容は回さない）",
+#     "残りの対戦の番号の開始値を決める（--start-index があればそれ、無ければ既存の記録の最大番号 + 1）",
+#     "残りを build_matches で番号とシードを付け直し、版の対応を作る",
 #     "run_league に store を渡して回す（記録の追記は run_league が行うので、ここでは追記しない）",
 #     "記録した対戦数を1行で表示する"
 #   ],
 #   "引数": {
-#     "args": "run の引数",
+#     "args": "run の引数（--start-index が None なら既存の記録から開始番号を決める）",
 #     "play_factory": "台帳から対戦の関数を作る関数（既定は make_play。テストでは固定点数の関数に差し替える）"
 #   },
 #   "戻り値": { "status": "終了コード（0 は正常）" },
 #   "エラー": { "ValueError": "台帳にない名前、知らないルール、座席の重複、--combo の無い specified（呼び出し元が終了コード 2 にする）" },
-#   "副作用": { "記録ファイル": "新しい対戦の結果を追記する（既に記録済みの番号は回さない）" }
+#   "副作用": { "記録ファイル": "新しい対戦の結果を追記する（既に記録済みの内容は回さない）" },
+#   "補足": ["シードは番号から決まるため、同じ内容と判定するには既定の番号 0 からの仮の番号で比べる"]
 # }
 def _cmd_run(args: argparse.Namespace, play_factory: Callable[[Registry], Callable]) -> int:
     store = Path(args.store)
@@ -163,7 +214,14 @@ def _cmd_run(args: argparse.Namespace, play_factory: Callable[[Registry], Callab
         if not args.combo:
             raise ValueError("specified には --combo が1つ以上必要です")
         groups = schedule_specified(registry, _parse_combos(args.combo), args.games_per_combo)
-    matches = build_matches(groups, league_seed=args.seed, rules=args.rules)
+    # 同じ内容（シード・座席・ルール）の対戦が記録済みなら回さない。番号は仮の番号（既定は 0 から）で比べる
+    provisional_start = args.start_index if args.start_index is not None else 0
+    provisional = build_matches(groups, league_seed=args.seed, rules=args.rules, start_index=provisional_start)
+    recorded = _recorded_contents(store)
+    fresh_groups = [match.seats for match in provisional if _content_key(match) not in recorded]
+    # 別のシードで同じ記録に追記しても番号が重ならないよう、既定は既存の最大番号の次から始める
+    start_index = args.start_index if args.start_index is not None else _next_start_index(store)
+    matches = build_matches(fresh_groups, league_seed=args.seed, rules=args.rules, start_index=start_index)
     versions = {name: entry.version for name, entry in registry.entries.items()}
     records = run_league(
         matches,
@@ -223,6 +281,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--games-per-combo", type=int, default=1, help="specified の組ごとの対戦の数")
     run.add_argument("--combo", action="append", metavar="A,B,C,D", help="specified の4人の組（複数回指定可）")
     run.add_argument("--timeout", type=float, default=None, help="1対戦の制限時間の秒（省略で無制限）")
+    run.add_argument("--start-index", type=int, default=None, help="最初の対戦の番号（省略時は既存の記録の最大番号 + 1、記録が無ければ 0）")
 
     summary = sub.add_parser("summary", help="記録から成績を表示する")
     summary.add_argument("--store", metavar="FILE", required=True, help="記録の JSON Lines")
