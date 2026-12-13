@@ -39,6 +39,7 @@ SEAT_COUNT = 4
 #     "wall": "牌山（牌の種類の列）",
 #     "counts": "家ごとの門前の牌の種類別の枚数（長さ34のリストを4つ）",
 #     "discards": "家ごとの捨て牌（捨てた順）",
+#     "taken": "家ごとの捨て牌が鳴かれたかどうか（捨て牌と同じ順）。鳴かれた捨て牌は公開枚数に数えない",
 #     "turn": "現在の手番の家（0〜3）",
 #     "draw_pos": "次に引く牌の位置",
 #     "last_draw": "直前のツモ牌の種類。打牌の後と配牌直後は None",
@@ -54,7 +55,7 @@ SEAT_COUNT = 4
 # }
 class FastRound:
     __slots__ = (
-        "wall", "counts", "discards", "turn", "draw_pos", "last_draw", "riichi", "ippatsu", "double_riichi", "calls",
+        "wall", "counts", "discards", "taken", "turn", "draw_pos", "last_draw", "riichi", "ippatsu", "double_riichi", "calls",
         "nagashi", "result",
         "passed", "melds", "kans", "rinshan_pos", "reds", "discard_red", "rules", "dealer", "round_wind",
     )
@@ -78,6 +79,8 @@ class FastRound:
                     self.reds[seat] = self.reds[seat] | {tile_kind(tile)}
         self.discard_red: list[list[bool]] = [[] for _ in range(SEAT_COUNT)]
         self.discards = [[] for _ in range(SEAT_COUNT)]
+        # 家ごとの捨て牌が鳴かれたかどうか（捨て牌と同じ順）。履歴（discards）は消さない
+        self.taken: list[list[bool]] = [[] for _ in range(SEAT_COUNT)]
         self.dealer = dealer
         self.round_wind = round_wind
         self.turn = dealer
@@ -208,8 +211,9 @@ class FastRound:
             # 鳴きが入ると、一発は全ての家で消え、鳴きの回数が増える
             self.calls += 1
             self.ippatsu = [False] * SEAT_COUNT
-            # 捨て牌が鳴かれたので、その家は流し満貫の条件を失う
+            # 捨て牌が鳴かれたので、その家は流し満貫の条件を失い、捨て牌を鳴かれたと記録する
             self.nagashi[discarder] = False
+            self.taken[discarder][-1] = True
             # 大明槓なら、嶺上牌を引いて和了を確かめる
             if option[0] == MELD_KAN:
                 self.kans += 1
@@ -309,7 +313,7 @@ class FastRound:
 
     # JSON-like comment
     # {
-    #   "責務": { "_discard_tile": "手番の家が1枚捨て、捨て牌と赤い5の状態を更新する" },
+    #   "責務": { "_discard_tile": "手番の家が1枚捨て、捨て牌と赤い5の状態と鳴かれていない印を更新する" },
     #   "引数": { "seat": "捨てる家", "kind": "捨てる牌の種類" }
     # }
     def _discard_tile(self, seat: int, kind: int) -> None:
@@ -318,6 +322,8 @@ class FastRound:
         self.reds[seat] = reds_after
         self.discards[seat].append(kind)
         self.discard_red[seat].append(red_discarded)
+        # 捨て牌は、まだ鳴かれていない状態で記録する（鳴かれたら _resolve で真にする）
+        self.taken[seat].append(False)
 
     # JSON-like comment
     # {

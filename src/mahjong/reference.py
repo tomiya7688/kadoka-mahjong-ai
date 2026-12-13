@@ -62,6 +62,7 @@ class IllegalAction(Exception):
 #     "rinshan_pos": "次に引く嶺上牌の位置（王牌の先頭から）",
 #     "reds": "家ごとの、赤い5を持っている種類の集合（手牌と副露）",
 #     "discard_red": "家ごとの捨て牌が赤い5かどうか（捨て牌と同じ順）",
+#     "taken": "家ごとの捨て牌が鳴かれたかどうか（捨て牌と同じ順）。鳴かれた捨て牌は公開枚数に数えない（副露で数える）",
 #     "rules": "この局のルールの設定（赤い5、喰いタン）。局の途中では変えない"
 #   },
 #   "補足": ["状態は不変のため、行動の適用は新しい値を返す"]
@@ -82,6 +83,8 @@ class RoundState:
     rinshan_pos: int = 0
     reds: tuple[frozenset, ...] = (frozenset(),) * SEAT_COUNT
     discard_red: tuple[tuple[bool, ...], ...] = ((),) * SEAT_COUNT
+    # 家ごとの捨て牌が鳴かれたかどうか（捨て牌と同じ順）。履歴（discards）は消さない
+    taken: tuple[tuple[bool, ...], ...] = ((),) * SEAT_COUNT
     rules: RuleSet = DEFAULT_RULES
     # 家ごとの一発（立直後、鳴きなしで最初の自摸・ロンまで）と、ダブル立直
     ippatsu: tuple[bool, ...] = (False,) * SEAT_COUNT
@@ -216,6 +219,8 @@ def discard(state: RoundState, kind: int, declare_riichi: bool = False) -> Round
     reds[state.turn] = reds_after
     discard_red = list(state.discard_red)
     discard_red[state.turn] = discard_red[state.turn] + (red_discarded,)
+    taken = list(state.taken)
+    taken[state.turn] = taken[state.turn] + (False,)
     riichi = list(state.riichi)
     ippatsu = list(state.ippatsu)
     double_riichi = list(state.double_riichi)
@@ -247,6 +252,7 @@ def discard(state: RoundState, kind: int, declare_riichi: bool = False) -> Round
         passed=tuple(passed),
         reds=tuple(reds),
         discard_red=tuple(discard_red),
+        taken=tuple(taken),
     )
 
 
@@ -439,8 +445,12 @@ def _resolve(state: RoundState, discarder: int, kind: int, decide: Decide | None
         reds = list(state.reds)
         if state.discard_red[discarder][-1]:
             reds[caller] = reds[caller] | {kind}
+        # 鳴かれた捨て牌は、公開枚数では副露として数えるため、捨て牌の記録で鳴かれたとマークする
+        taken = [list(seat_taken) for seat_taken in state.taken]
+        taken[discarder][-1] = True
         # 鳴きが入ると、一発は全ての家で消え、鳴きの回数が増える
         state = replace(state, hands=tuple(hands), melds=tuple(all_melds), turn=caller, reds=tuple(reds),
+                        taken=tuple(tuple(seat_taken) for seat_taken in taken),
                         calls=state.calls + 1, ippatsu=(False,) * SEAT_COUNT,
                         nagashi=tuple(ok and seat != discarder for seat, ok in enumerate(state.nagashi)))
         called = True
