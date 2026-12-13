@@ -101,8 +101,46 @@ class ShantenComponent:
         return result
 
 
+# JSON-like comment
+# {
+#   "責務": { "UkeireComponent": "受け入れ枚数の部品。打牌は捨てた後の受け入れ枚数（残り枚数の合計）、和了は大きな定数、見送りは 0 の点数を付ける" },
+#   "フィールド": { "name": "部品の名前（ukeire）" },
+#   "処理": [
+#     "打牌は、捨てた後の受け入れ枚数を点数にする（受け入れが無い種類は 0 とする）",
+#     "ツモ和了とロン和了は、大きな定数を点数にする",
+#     "見送りと、その他の型は 0 を点数にする"
+#   ],
+#   "補足": ["オセロの着手可能数に当たる考え方。受け入れが多い打牌ほど良い（点数は大きいほど良い）"]
+# }
+class UkeireComponent:
+    name = "ukeire"
+
+    # JSON-like comment
+    # {
+    #   "責務": { "scores": "合法な行動ごとに、受け入れ枚数に基づく点数を求める" },
+    #   "処理": [
+    #     "打牌は、view.discard_ukeire の値を点数にする（無ければ 0）",
+    #     "和了（tsumo、ron）は WIN_SCORE を点数にする",
+    #     "それ以外（pass など）は 0 を点数にする"
+    #   ],
+    #   "引数": { "view": "1家の視点の状態ビュー" },
+    #   "戻り値": { "scores": "行動の識別子から点数への辞書" }
+    # }
+    def scores(self, view: StateView) -> dict[str, float]:
+        result: dict[str, float] = {}
+        for action in view.legal:
+            key = action_key(action)
+            if action["type"] == "discard":
+                result[key] = float(view.discard_ukeire.get(action["kind"], 0))
+            elif action["type"] in ("tsumo", "ron"):
+                result[key] = WIN_SCORE
+            else:
+                result[key] = 0.0
+        return result
+
+
 # 既定の部品の登録（部品の名前 → 部品）。make_policy はこの登録から部品を選ぶ
-COMPONENTS: dict[str, Component] = {"shanten": ShantenComponent()}
+COMPONENTS: dict[str, Component] = {"shanten": ShantenComponent(), "ukeire": UkeireComponent()}
 
 
 # JSON-like comment

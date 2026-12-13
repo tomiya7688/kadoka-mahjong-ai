@@ -7,9 +7,10 @@ from dataclasses import replace
 
 import pytest
 
-from mahjong.components import ShantenComponent, action_key, combine, make_policy
+from mahjong.components import COMPONENTS, ShantenComponent, UkeireComponent, action_key, combine, make_policy
 from mahjong.reference import draw, start_round
 from mahjong.sample_ai import pick_min_shanten
+from mahjong.shanten import ukeire
 from mahjong.state_view import build_view
 from mahjong.tiles import kind_of_name
 
@@ -78,3 +79,44 @@ def test_make_policy_rejects_unknown_component_name():
     # 既定の部品に無い名前なら、方針を作る時点で ValueError
     with pytest.raises(ValueError):
         make_policy({"unknown": 1.0})
+
+
+def test_discard_ukeire_matches_sum_of_remaining_after_each_discard():
+    # 14枚の型では、打牌ごとの discard_ukeire が、捨てた後の受け入れの残り枚数の合計と一致する（独立に計算する）
+    view = build_view(draw(start_round(1))[0], 0, ukeire=True)
+    assert sum(view.own_hand) == 14
+    assert set(view.discard_ukeire) == set(view.discard_shanten)
+    for kind, value in view.discard_ukeire.items():
+        after = list(view.own_hand)
+        after[kind] -= 1
+        expected = sum(max(0, 4 - view.visible[accepted]) for accepted in ukeire(after))
+        assert value == expected
+
+
+def test_discard_ukeire_is_empty_for_thirteen_tile_view():
+    # 13枚の型（ツモの前）では、discard_ukeire は空
+    view = build_view(start_round(11), 1)
+    assert sum(view.own_hand) == 13
+    assert view.discard_ukeire == {}
+
+
+def test_combine_with_ukeire_only_picks_max_discard_ukeire():
+    # 重みが受け入れ枚数だけなら、discard_ukeire が最大の打牌を選ぶ（この状態では同点が無い）
+    view = build_view(draw(start_round(1))[0], 0, ukeire=True)
+    values = sorted(view.discard_ukeire.values(), reverse=True)
+    assert values[0] > values[1]
+    best_kind = max(view.discard_ukeire, key=view.discard_ukeire.get)
+    chosen = combine(COMPONENTS, {"ukeire": 1.0}, view)
+    assert chosen == {"type": "discard", "kind": best_kind, "riichi": False}
+
+
+def test_ukeire_component_scores_discards_tsumo_and_pass():
+    # 打牌の点数は捨てた後の受け入れ枚数、和了は 1000、見送りは 0
+    base = build_view(draw(start_round(1))[0], 0, ukeire=True)
+    legal = base.legal + ({"type": "tsumo"}, {"type": "pass"})
+    view = replace(base, legal=legal)
+    scores = UkeireComponent().scores(view)
+    for action in base.legal:
+        assert scores[action_key(action)] == float(base.discard_ukeire[action["kind"]])
+    assert scores["tsumo"] == 1000.0
+    assert scores["pass"] == 0.0
