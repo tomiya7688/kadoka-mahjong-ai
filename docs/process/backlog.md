@@ -44,6 +44,8 @@
 
 ## 完了
 
+- AIの部品: 受け入れ枚数の部品を追加（PR #39、マージ f93fc5f）。`StateView.discard_ukeire` と `UkeireComponent` を実装し、台帳の完了記録は後続の `ae6a5cc` で追加。CodeRabbit の二重計上の指摘は、別の作業単位（公開枚数の二重計上の修正）として未対応のまま残す。
+
 - AIの部品の最初の段階（向聴数の部品と重み付きの組み合わせ、`src/mahjong/components.py`、設計: `docs/features/ai-components.md`）。マージ: PR #38（マージコミット 7df2baa）。副露の識別子を `call:<副露の種類>:<種類>` に直す修正を含みます。
 - 外部 AI 接続の記録の補足: PR #37（台帳の記録とスキルの待機条件、マージ ed53537）。
 

@@ -133,3 +133,4 @@ git rev-parse HEAD   # この単位の開始点。台帳の「作業中」欄に
 - 親は、依頼文（目的、対象ファイル、仕様、完了条件）を書き、結果（テストの件数、仕様との差）を確認し、全体の検査とコミットを行う。
 - 依頼文は自己完結させる。広範囲の探索や長いログの読み取りはさせず、必要なファイルと行だけを指定する。
 - サブエージェントはコミットと push をしない。
+- 起動の前に、sonnet・opus は `python3 scripts/agent_usage.py gate --model <モデル> --task <依頼名>` で「許可」を確認する。「不許可」なら依頼を分けて haiku で実装する。起動後は `agent_usage.py add` で `docs/process/agent-ledger.jsonl` に記録する（規則は `docs/process/agent-usage.md`）。

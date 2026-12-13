@@ -1,0 +1,14 @@
+{"date":"2026-12-11","type":"general-purpose","model":"sonnet","task":"半荘の進行の中核（段階3）","outcome":"ok","reason":"haiku の試行なしで sonnet を選んだ（規則違反）"}
+{"date":"2026-12-12","type":"general-purpose","model":"haiku","task":"段階4: 半荘をリーグへ接続","outcome":"ok","reason":"既定"}
+{"date":"2026-12-12","type":"general-purpose","model":"haiku","task":"リーグ CLI を実装","outcome":"ok","reason":"既定"}
+{"date":"2026-12-12","type":"implementer","model":"haiku","task":"PR35 レビュー指摘のコード修正","outcome":"ok","reason":"既定"}
+{"date":"2026-12-12","type":"implementer","model":"haiku","task":"再実行の重複判定を内容ベースにする","outcome":"ok","reason":"既定"}
+{"date":"2026-12-12","type":"implementer","model":"haiku","task":"外部プロセスの AI 接続を実装","outcome":"ok","reason":"既定"}
+{"date":"2026-12-12","type":"implementer","model":"haiku","task":"league_play の close 呼び出しのテストを追加","outcome":"ok","reason":"既定"}
+{"date":"2026-12-13","type":"implementer-sonnet","model":"sonnet","task":"外部AI接続のレビュー指摘（期限・送信・serve）を修正","outcome":"ok","reason":"haiku の失敗記録なし（規則違反の疑い）"}
+{"date":"2026-12-13","type":"implementer","model":"haiku","task":"Implement AI components module and tests","outcome":"ok","reason":"既定"}
+{"date":"2026-12-13","type":"implementer","model":"haiku","task":"Fix tie-break order in components.combine","outcome":"ok","reason":"既定"}
+{"date":"2026-12-13","type":"implementer","model":"haiku","task":"副露の行動識別子を直す","outcome":"ok","reason":"既定"}
+{"date":"2026-12-13","type":"implementer","model":"haiku","task":"受け入れ枚数の部品を実装","outcome":"ok","reason":"既定"}
+{"date":"2026-12-13","type":"implementer","model":"haiku","task":"受け入れ計算を任意フラグ化","outcome":"ok","reason":"既定"}
+{"date": "2026-12-13", "type": "implementer", "model": "haiku", "task": "agent_usage のレビュー指摘3件を修正", "outcome": "ok", "reason": "既定"}
