@@ -52,3 +52,5 @@
 - opus（`implementer-opus`）: 特に専門的な作業や特に複雑な設計。
 - 使用量を抑える: 実装以外は直接の1〜2回の操作で済むならサブエージェントを起動しない。同じ調査を重ねて頼まない。依頼文は対象と返答の上限を絞る。
 - このプロジェクトの基準: 定型（既存手法の組み合わせや試行の繰り返し）。呼び出し回数の目安 haiku 95 / sonnet 5 / opus 0。既に設計した手法の実装・実験の繰り返し・文書の追加は haiku。sonnet は手法を新しく決める時と haiku が2回失敗した時だけ。opus は利用者が指示した場合だけ。
+- 起動の記録と確認: 起動のたびに `docs/process/agent-ledger.jsonl` に1行追記する（`python3 scripts/agent_usage.py add ...`）。sonnet・opus を起動する前に `python3 scripts/agent_usage.py gate --model <モデル> --task <依頼名>` が「許可」を返すことを確認する。「不許可」なら、依頼を分けて haiku で実装する。詳細は `docs/process/agent-usage.md`。
+- 割合の調整: 目標を超えた場合は、依頼を1ファイルか1関数の単位に分けて haiku に任せる。利用者が「haiku が多いのは問題ない」と言っているので、haiku 側へ寄せることは守る。
