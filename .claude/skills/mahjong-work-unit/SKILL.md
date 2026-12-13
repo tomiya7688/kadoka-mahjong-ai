@@ -96,12 +96,12 @@ git rev-parse HEAD   # この単位の開始点。台帳の「作業中」欄に
    - CodeRabbit と Sourcery: 導入済みなら PR を開くと自動でレビューする。自動にならない時は、PR のコメントで `@coderabbitai review` と `@sourcery-ai review` を書く（コメントには署名の1行を付ける）。
    - Copilot: REST で依頼する（`gh api -X POST repos/{owner}/{repo}/pulls/{n}/requested_reviewers`、reviewers に `copilot-pull-request-reviewer[bot]`）。
    - 指摘への対応は、同じブランチに追加コミットして push し、対応した内容を PR に書く。指摘を無視する時は、理由を PR に書く。
-   - 指摘が出そろうまで、PR の activity を購読して待つ（`subscribe_pr_activity`）。待つ間に次の作業単位へ進まない。
+   - 指摘が出そろうまで、PR の activity を購読して待つ（`subscribe_pr_activity`）。待つ間に次の作業単位へ進まない。待機を終える条件は、CI が終わり、かつ依頼から 60 分経過した時点とする。その時点で届いていないレビューは未着として扱う。
 8. **マージ（作業単位ごとに毎回）**: 次の条件がすべてそろったら、PR を `main` にマージする。
    - CI が、PR の先頭のコミットで全て成功している（失敗・実行中がない）。
    - 4つのレビュー（自己レビュー、CodeRabbit、Copilot、Sourcery）の指摘に、直すか理由を書いて対応した。新しい指摘が来た時は、同じ手順で対応する。
    - PR がマージ可能（コンフリクトがない）。
-   - 届かなかったレビュー（CodeRabbit の枠切れ、Copilot の未応答、Sourcery の上限など）は、省略してよい（ユーザーの指示）。届いたものだけで判断する。
+   - 届かなかったレビュー（CodeRabbit の枠切れ、Copilot の未応答、Sourcery の上限など）は、上の待機の終了条件（CI 終了かつ依頼から 60 分経過）を満たした時点で未着とみなし、省略してよい（ユーザーの指示）。届いたものだけで判断する。
    マージは通常のマージコミット（`gh api -X PUT repos/{owner}/{repo}/pulls/{n}/merge`、merge_method は `merge`）で行う。強制 push と履歴の書き換えはしない。マージ後は、台帳の完了へ移し、マージのハッシュを書く。
 
 ## 6. 止める前の確認
