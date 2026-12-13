@@ -43,7 +43,7 @@
 
 ## 完了
 
-- 公開枚数の二重計上の修正: 鳴かれた捨て牌を `taken` で区別し、公開枚数で数えないようにした（参照経路・対戦経路とも。対戦経路の一致は `tests/test_visible_counts.py` で確認）。PR は作業単位の PR にまとめる。
+- 公開枚数の二重計上の修正: 鳴かれた捨て牌を `taken` で区別し、公開枚数で数えないようにした（参照経路・対戦経路とも。対戦経路の一致は `tests/test_visible_counts.py` で確認）。PR #41。
 - サブエージェントの使用割合の確認（PR #40、マージ b8461c5）。`scripts/agent_usage.py`（report・gate・add）、起動記録（`agent-ledger.jsonl`）、使用割合の手順（`agent-usage.md`）を追加。CodeRabbit の指摘3件（使用例の順序、空の task、末尾改行のない台帳への追記）を直した。空白だけの task を読み込み側でも拒否するかは未決定。
 
 - AIの部品: 受け入れ枚数の部品を追加（PR #39、マージ f93fc5f）。`StateView.discard_ukeire` と `UkeireComponent` を実装し、台帳の完了記録は後続の `ae6a5cc` で追加。CodeRabbit の二重計上の指摘は、別の作業単位（公開枚数の二重計上の修正）として未対応のまま残す。
