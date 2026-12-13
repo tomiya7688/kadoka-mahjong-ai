@@ -43,6 +43,9 @@
 
 ## 完了
 
+- AIの部品の最初の段階（向聴数の部品と重み付きの組み合わせ、`src/mahjong/components.py`、設計: `docs/features/ai-components.md`）。マージ: PR #38（この単位）。
+- 外部 AI 接続の記録の補足: PR #37（台帳の記録とスキルの待機条件、マージ ed53537）。
+
 - AIのリーグの CLI（`src/mahjong_app/league_cli.py`、マージ: PR #35、71e76da）: register・run（総当たり・ランダム・指定）・summary、対戦の内容の重複判定、途中で切れた行の読み飛ばし、`--help` の転送。半荘の接続（`league_play.py`）は PR #34 で完了。
 - AIのリーグの外部 AI 接続（`exec:` の指定と標準入出力、`src/mahjong/external_ai.py`、マージ: PR #36、38b7223）: 1手2秒の制限、子プロセスの終了処理、`serve` での `exec:` の拒否、対戦の制限時間。レビュー指摘は `a498dca` の3件を `2f5bbcf` で対応。
 - 半荘の進行の設計（`docs/features/hanchan.md`、マージ: PR #29、eba1258）: 次局の親と本場の表、延長は1局（南入・西入）、終局時の供託は1位へ、段位の上がり下がりは対象外、半荘をまたぐ点棒は持ち越さない、半荘の設定はプリセットとは別。CodeRabbit の指摘 11 件に対応。実装は未着手（段階1〜4は未着手の項目）。設計だけの単位のため、規模の目安には届かない。
