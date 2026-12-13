@@ -22,6 +22,15 @@ def test_action_key_for_discard_riichi_tsumo_and_pass():
     assert action_key({"type": "pass"}) == "pass"
 
 
+def test_action_key_separates_calls_by_meld_and_kind():
+    # 同じ牌でも副露の種類（meld）や牌（kind）が違えば、違う行動の識別子になる
+    pon = action_key({"type": "call", "meld": "p", "kind": 4})
+    chi = action_key({"type": "call", "meld": "c", "kind": 4})
+    other_kind = action_key({"type": "call", "meld": "p", "kind": 5})
+    assert pon == "call:p:4"
+    assert len({pon, chi, other_kind}) == 3
+
+
 def test_shanten_component_scores_discards_tsumo_and_pass():
     # 打牌の点数は -向聴数、和了は 1000、見送りは 0
     base = build_view(draw(start_round(21))[0], 0)

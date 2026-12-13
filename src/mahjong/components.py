@@ -20,11 +20,15 @@ UNKNOWN_SHANTEN = 99
 #   "処理": [
 #     "打牌なら 'discard:<牌の種類>' を作る",
 #     "立直を伴う打牌（riichi が真）なら、末尾に ':riichi' を付ける",
-#     "打牌以外なら、行動の型（tsumo、ron、pass など）をそのまま返す"
+#     "副露（type が call）なら 'call:<meld>:<kind>' を作る",
+#     "打牌と副露以外なら、行動の型（tsumo、ron、pass など）をそのまま返す"
 #   ],
-#   "引数": { "action": "合法な行動の辞書（type と、打牌なら kind と riichi を持つ）" },
+#   "引数": { "action": "合法な行動の辞書（type と、打牌なら kind と riichi を、副露なら meld と kind を持つ）" },
 #   "戻り値": { "key": "行動の識別子の文字列" },
-#   "補足": ["riichi キーが無い、または False の打牌には ':riichi' を付けない"]
+#   "補足": [
+#     "riichi キーが無い、または False の打牌には ':riichi' を付けない",
+#     "副露は meld と kind の組で区別し、チー・ポン・大明槓などを別々の点数にできるようにする"
+#   ]
 # }
 def action_key(action: dict) -> str:
     if action["type"] == "discard":
@@ -33,6 +37,9 @@ def action_key(action: dict) -> str:
         if action.get("riichi"):
             key += ":riichi"
         return key
+    if action["type"] == "call":
+        # 副露は meld と kind の組で区別する（同じ牌でも副露の種類が違えば別の行動）
+        return f"call:{action['meld']}:{action['kind']}"
     return action["type"]
 
 
