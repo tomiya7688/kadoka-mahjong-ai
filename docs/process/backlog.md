@@ -43,7 +43,7 @@
 
 ## 完了
 
-- AIの部品の最初の段階（向聴数の部品と重み付きの組み合わせ、`src/mahjong/components.py`、設計: `docs/features/ai-components.md`）。マージ: PR #38（この単位）。
+- AIの部品の最初の段階（向聴数の部品と重み付きの組み合わせ、`src/mahjong/components.py`、設計: `docs/features/ai-components.md`）。マージ: PR #38。
 - 外部 AI 接続の記録の補足: PR #37（台帳の記録とスキルの待機条件、マージ ed53537）。
 
 - AIのリーグの CLI（`src/mahjong_app/league_cli.py`、マージ: PR #35、71e76da）: register・run（総当たり・ランダム・指定）・summary、対戦の内容の重複判定、途中で切れた行の読み飛ばし、`--help` の転送。半荘の接続（`league_play.py`）は PR #34 で完了。
