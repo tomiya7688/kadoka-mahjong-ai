@@ -108,7 +108,7 @@ class StateView:
 #   "処理": [
 #     "自分の手牌の枚数を入れる",
 #     "全家の副露の牌を入れる（鳴いた牌は副露の形から求める）",
-#     "全家の捨て牌と、公開のドラ表示牌を入れる"
+#     "全家の捨て牌と、公開のドラ表示牌を入れる（鳴かれた捨て牌は副露で数えるため、捨て牌には入れない）"
 #   ],
 #   "引数": { "state": "局の状態", "seat": "自分の座席", "dora": "公開されているドラ表示牌の種類" },
 #   "戻り値": { "visible": "見えている枚数（長さ34）" }
@@ -118,8 +118,12 @@ def _visible_counts(state: RoundState, seat: int, dora: list[int]) -> list[int]:
     for owner in range(SEAT_COUNT):
         for kind in meld_tile_kinds(state.melds[owner]):
             visible[kind] += 1
-    for discards in state.discards:
-        for kind in discards:
+    # 鳴かれた捨て牌は副露の牌として数えたので、捨て牌からは数えない（taken が真のもの）
+    for owner in range(SEAT_COUNT):
+        taken = state.taken[owner]
+        for index, kind in enumerate(state.discards[owner]):
+            if index < len(taken) and taken[index]:
+                continue
             visible[kind] += 1
     for kind in dora:
         visible[kind] += 1

@@ -12,3 +12,5 @@
 {"date":"2026-12-13","type":"implementer","model":"haiku","task":"受け入れ枚数の部品を実装","outcome":"ok","reason":"既定"}
 {"date":"2026-12-13","type":"implementer","model":"haiku","task":"受け入れ計算を任意フラグ化","outcome":"ok","reason":"既定"}
 {"date": "2026-12-13", "type": "implementer", "model": "haiku", "task": "agent_usage のレビュー指摘3件を修正", "outcome": "ok", "reason": "既定"}
+{"date": "2026-12-13", "type": "implementer", "model": "haiku", "task": "公開枚数: 参照経路の鳴かれた捨て牌(taken)", "outcome": "ok", "reason": "テスト3件と既存テストが通過"}
+{"date": "2026-12-13", "type": "implementer", "model": "haiku", "task": "公開枚数: 対戦経路 fast.py の taken", "outcome": "ok", "reason": "関連テスト140件通過"}
