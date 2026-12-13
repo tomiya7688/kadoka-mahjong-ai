@@ -27,7 +27,7 @@ haiku が多い分には問題ありません。sonnet や opus が目標を超�
 
 sonnet または opus を起動する前に、次のコマンドで確認します。
 
-```
+```bash
 python3 scripts/agent_usage.py gate --model sonnet --task "<依頼の名前>"
 ```
 
