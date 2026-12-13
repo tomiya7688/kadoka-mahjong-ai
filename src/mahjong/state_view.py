@@ -12,7 +12,7 @@ from mahjong.hand import MAX_KANS, MAX_MELDS, call_options, meld_tile_kinds
 from mahjong.open_hand import MELD_CHI, MELD_KAN
 from mahjong.reference import SEAT_COUNT, RoundState, _counts, tsumo_score
 from mahjong.ron import ron_check
-from mahjong.shanten import discard_shanten, shanten, ukeire, waits
+from mahjong.shanten import discard_shanten, shanten, ukeire as ukeire_kinds, waits
 from mahjong.tiles import KIND_COUNT
 from mahjong.wall import DEAD_WALL_SIZE
 
@@ -45,6 +45,7 @@ class StateView:
     #     "shanten": "自分の手牌の向聴数（0が聴牌、−1が和了形）",
     #     "ukeire": "13枚の型のときの有効牌（種類と残り枚数の辞書の列）。14枚の型では空",
     #     "discard_shanten": "14枚の型のとき、打牌の種類から捨てた後の向聴数への辞書。13枚の型では空",
+    #     "discard_ukeire": "14枚の型のとき、打牌の種類から、捨てた後の13枚の手の受け入れ枚数（残り枚数の合計）への辞書。13枚の型では空",
     #     "furiten": "自分がフリテンなら真（待ちの牌を自分が捨てている）",
     #     "legal": "合法な行動の辞書の列"
     #   },
@@ -66,6 +67,7 @@ class StateView:
     shanten: int
     ukeire: tuple = field(default=())
     discard_shanten: dict = field(default_factory=dict)
+    discard_ukeire: dict = field(default_factory=dict)
     furiten: bool = False
     legal: tuple = field(default=())
 
@@ -94,6 +96,7 @@ class StateView:
             "shanten": self.shanten,
             "ukeire": [dict(item) for item in self.ukeire],
             "discard_shanten": {str(kind): value for kind, value in self.discard_shanten.items()},
+            "discard_ukeire": {str(kind): value for kind, value in self.discard_ukeire.items()},
             "furiten": self.furiten,
             "legal": [dict(action) for action in self.legal],
         }
@@ -196,6 +199,34 @@ def window_actions(state: RoundState, seat: int, discarder: int) -> tuple:
 
 # JSON-like comment
 # {
+#   "責務": { "_discard_ukeire": "14枚の型で、打牌ごとに、捨てた後の13枚の手の受け入れ枚数（残り枚数の合計）を求める" },
+#   "処理": [
+#     "打牌の候補は discard_map の種類（既存の打牌と同じ対象）とする",
+#     "候補ごとに、手牌から1枚減らした枚数の列を作る（元の手牌は変えない）",
+#     "その手の有効牌（ukeire）を求め、各種類の残り枚数を合計する。有効牌が無ければ 0"
+#   ],
+#   "引数": {
+#     "own_hand": "自分の手牌の枚数（長さ34、14枚の型）",
+#     "fixed": "副露の数",
+#     "remaining": "残りの枚数（長さ34）",
+#     "discard_map": "打牌の種類から捨てた後の向聴数への辞書（打牌の候補）"
+#   },
+#   "戻り値": { "discard_ukeire": "打牌の種類から、受け入れ枚数の合計への辞書" }
+# }
+def _discard_ukeire(own_hand: tuple, fixed: int, remaining: tuple, discard_map: dict) -> dict:
+    result: dict = {}
+    for kind in discard_map:
+        after = list(own_hand)
+        after[kind] -= 1
+        total = 0
+        for accepted in ukeire_kinds(after, fixed):
+            total += remaining[accepted]
+        result[kind] = total
+    return result
+
+
+# JSON-like comment
+# {
 #   "責務": { "build_view": "局の状態から、1家の視点の状態ビューを作る" },
 #   "処理": [
 #     "公開情報（捨て牌、副露、立直、ドラ表示牌、山の残り）を集める",
@@ -206,12 +237,13 @@ def window_actions(state: RoundState, seat: int, discarder: int) -> tuple:
 #   "引数": {
 #     "state": "局の状態",
 #     "seat": "見る家の座席（0〜3）",
-#     "discarder": "捨て牌に対するロンの窓にするなら、捨てた家の座席（既定の None は自分の手番）"
+#     "discarder": "捨て牌に対するロンの窓にするなら、捨てた家の座席（既定の None は自分の手番）",
+#     "ukeire": "True なら、14枚の型で打牌ごとの受け入れ枚数（discard_ukeire）も求める。既定の False では重い計算を省き、discard_ukeire は空"
 #   },
 #   "戻り値": { "view": "1家の視点の状態ビュー" },
 #   "補足": ["副露がある手は、副露の数を向聴数の計算に渡す"]
 # }
-def build_view(state: RoundState, seat: int, discarder: int | None = None) -> StateView:
+def build_view(state: RoundState, seat: int, discarder: int | None = None, *, ukeire: bool = False) -> StateView:
     indicators, _ = indicator_kinds(state.wall, state.kans)
     own_hand = tuple(_counts(state.hands[seat]))
     melds = state.melds[seat]
@@ -225,14 +257,18 @@ def build_view(state: RoundState, seat: int, discarder: int | None = None) -> St
     ukeire_items: tuple = ()
     furiten = False
     discard_map: dict = {}
+    discard_ukeire_map: dict = {}
     if count % 3 == HAND_MOD_BEFORE_DRAW:
-        kinds = ukeire(own_hand, fixed)
+        kinds = ukeire_kinds(own_hand, fixed)
         ukeire_items = tuple({"kind": kind, "remaining": remaining[kind]} for kind in kinds if remaining[kind] > 0)
         wait_kinds = set(waits(own_hand, fixed))
         furiten = any(kind in wait_kinds for kind in state.discards[seat])
     # 14枚の型（ツモの後）なら、打牌ごとの向聴数を求める
     elif count % 3 == HAND_MOD_AFTER_DRAW:
         discard_map = discard_shanten(own_hand, fixed)
+        # 受け入れは重いので、指定された時だけ求める
+        if ukeire:
+            discard_ukeire_map = _discard_ukeire(own_hand, fixed, remaining, discard_map)
 
     return StateView(
         seat=seat,
@@ -251,6 +287,7 @@ def build_view(state: RoundState, seat: int, discarder: int | None = None) -> St
         shanten=shanten(own_hand, fixed),
         ukeire=ukeire_items,
         discard_shanten=discard_map,
+        discard_ukeire=discard_ukeire_map,
         furiten=furiten,
         legal=_legal_actions(state, seat, discarder),
     )
