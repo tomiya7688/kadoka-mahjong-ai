@@ -325,7 +325,9 @@ def main_league(argv: list[str]) -> int:
     except SystemExit as exit_request:  # argparse は誤りと --help で終わるため、その終了コードを返す
         return int(exit_request.code or 0)
     try:
-        return _dispatch(args, make_play)
+        # run の --timeout（無ければ None）を、対戦全体の制限時間として make_play に渡す
+        timeout = getattr(args, "timeout", None)
+        return _dispatch(args, lambda registry: make_play(registry, timeout))
     except ValueError as error:
         print(f"エラー: {error}", file=sys.stderr)
         return 2

@@ -6,6 +6,7 @@
 
 import shlex
 import sys
+import time
 
 import pytest
 
@@ -70,6 +71,43 @@ def test_external_policy_times_out(tmp_path):
     try:
         view = build_view(draw(start_round(4))[0], 0)
         with pytest.raises(ExternalAIError):
+            policy(view)
+    finally:
+        policy.close()
+
+
+# JSON-like comment
+# {
+#   "責務": { "_BigView": "to_dict が大きな状態を返す偽の状態ビュー（送信をブロックさせるため）" },
+#   "フィールド": { "legal": "合法な行動（空）" }
+# }
+class _BigView:
+    legal: list = []
+
+    def to_dict(self):
+        return {"pad": "x" * 2_000_000}
+
+
+def test_external_policy_send_blocked_times_out(tmp_path):
+    # stdin を読まずに眠る子へ、パイプに入りきらない状態を送る
+    command = write_script(tmp_path, "import time\ntime.sleep(10)\n")
+    policy = ExternalPolicy(command, timeout=0.5)
+    try:
+        with pytest.raises(ExternalAIError):
+            policy(_BigView())
+        # 強制終了されていて、プロセスは終了している
+        assert policy._process.wait(timeout=5) is not None
+    finally:
+        policy.close()
+
+
+def test_external_policy_past_deadline_raises(tmp_path):
+    command = write_script(tmp_path, "import time\ntime.sleep(10)\n")
+    policy = ExternalPolicy(command)
+    try:
+        policy.set_deadline(time.monotonic() - 1)
+        view = build_view(draw(start_round(4))[0], 0)
+        with pytest.raises(ExternalAIError, match="対戦の制限時間"):
             policy(view)
     finally:
         policy.close()

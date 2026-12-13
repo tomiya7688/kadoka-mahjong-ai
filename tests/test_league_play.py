@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from mahjong_app import league_play
@@ -119,3 +121,61 @@ def test_close_called_once_per_seat_when_hanchan_raises(monkeypatch):
 
     assert len(loaded) == 4
     assert [policy.close_calls for policy in loaded] == [1, 1, 1, 1]
+
+
+# JSON-like comment
+# {
+#   "責務": { "_DeadlinePolicy": "set_deadline を受け取り、期限後の判断で例外を出す偽の方針" },
+#   "フィールド": { "deadline": "渡された期限", "close_calls": "close の回数" }
+# }
+class _DeadlinePolicy:
+    def __init__(self):
+        self.deadline = "unset"
+        self.close_calls = 0
+
+    def set_deadline(self, deadline):
+        self.deadline = deadline
+
+    def __call__(self, view):
+        if self.deadline is not None and time.monotonic() >= self.deadline:
+            raise RuntimeError("対戦の制限時間を超えた")
+        return {}
+
+    def close(self):
+        self.close_calls += 1
+
+
+def test_match_deadline_stops_decision_and_closes(monkeypatch):
+    """対戦の期限を過ぎた判断は例外になり、方針は閉じられる。"""
+    loaded = []
+
+    def fake_load_policy(spec):
+        policy = _DeadlinePolicy()
+        loaded.append(policy)
+        return policy
+
+    def slow_hanchan(seed, policies, rules):
+        time.sleep(0.1)
+        policies[0](None)
+
+    monkeypatch.setattr(league_play, "load_policy", fake_load_policy)
+    monkeypatch.setattr(league_play, "run_hanchan", slow_hanchan)
+    play = league_play.make_play(_registry(), timeout=0.01)
+    with pytest.raises(RuntimeError, match="制限時間"):
+        play(MatchSpec(index=0, seed=1, seats=SEAT_NAMES, rules="jantama_ranked"))
+    assert [policy.close_calls for policy in loaded] == [1, 1, 1, 1]
+
+
+def test_no_timeout_passes_no_deadline(monkeypatch):
+    """timeout が None なら、期限は None（無制限）で渡される。"""
+    loaded = []
+
+    def fake_load_policy(spec):
+        policy = _DeadlinePolicy()
+        loaded.append(policy)
+        return policy
+
+    monkeypatch.setattr(league_play, "load_policy", fake_load_policy)
+    monkeypatch.setattr(league_play, "run_hanchan", lambda seed, policies, rules: type("R", (), {"points": (0, 0, 0, 0)})())
+    league_play.make_play(_registry())(MatchSpec(index=0, seed=1, seats=SEAT_NAMES, rules="jantama_ranked"))
+    assert [policy.deadline for policy in loaded] == [None] * 4

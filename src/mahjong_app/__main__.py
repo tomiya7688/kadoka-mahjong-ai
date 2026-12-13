@@ -17,8 +17,24 @@ from mahjong_app.serve import make_http_server, make_tcp_server, serve_stdio
 
 # JSON-like comment
 # {
+#   "責務": { "check_serve_ai": "serve の --ai の指定を、読み込みの前に検査する" },
+#   "処理": ["指定が「exec:」で始まれば、標準エラーに説明を出して False を返す"],
+#   "引数": { "ai": "--ai の値（None なら指定なし）" },
+#   "戻り値": { "ok": "serve で使える指定なら True、exec: なら False" },
+#   "副作用": "誤りのとき標準エラーへ書く",
+#   "補足": ["serve は子プロセスを閉じる処理を持たないため、exec: はリーグだけで使う"]
+# }
+def check_serve_ai(ai) -> bool:
+    if ai and ai.startswith("exec:"):
+        print("エラー: serve の --ai では exec: を使えません（外部プロセスを閉じられないため）。exec: はリーグ専用です。", file=sys.stderr)
+        return False
+    return True
+
+
+# JSON-like comment
+# {
 #   "責務": { "main": "コマンドラインの引数を読み、指定の経路で AI を動かす" },
-#   "処理": ["先頭が league なら、残りの引数をそのまま league_cli.main_league に渡す（--help も転送する）", "serve の下で --stdio、--tcp、--http のどれか1つを選ぶ", "指定の経路で待ち受けを始める"],
+#   "処理": ["serve の --ai が exec: なら終了コード 2 にする", "先頭が league なら、残りの引数をそのまま league_cli.main_league に渡す（--help も転送する）", "serve の下で --stdio、--tcp、--http のどれか1つを選ぶ", "指定の経路で待ち受けを始める"],
 #   "引数": { "argv": "コマンドラインの引数（省略時は実際の引数）" },
 #   "戻り値": { "status": "終了コード（0 は正常）" }
 # }
@@ -47,6 +63,8 @@ def main(argv=None) -> int:
         print(run_botzone(sys.stdin.read()))
         return 0
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(asctime)s %(message)s")
+    if not check_serve_ai(args.ai):
+        return 2
     policy = load_policy(args.ai) if args.ai else None
 
     if args.stdio:

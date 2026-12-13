@@ -11,6 +11,7 @@ import queue
 import shlex
 import subprocess
 import threading
+import time
 from typing import IO
 
 from mahjong.ai_api import checked_decision
@@ -28,6 +29,7 @@ class ExternalAIError(RuntimeError):
 #     "_process": "起動した外部プロセス（subprocess.Popen）",
 #     "_lines": "標準出力の行を読み取りスレッドから受け渡す待ち行列（行、終わりは None）",
 #     "_timeout": "1回の判断の制限時間（秒）",
+#     "_deadline": "対戦全体の期限（time.monotonic の時刻。None は無制限）",
 #     "_close_timeout": "close でプロセスの終了を待つ上限（秒）",
 #     "_closed": "close 済みかどうか"
 #   },
@@ -63,6 +65,7 @@ class ExternalPolicy:
         self._timeout = timeout
         self._close_timeout = close_timeout
         self._closed = False
+        self._deadline: float | None = None
         # 標準エラーは流したまま（パイプにしない）。標準入出力は行単位の UTF-8 テキスト
         self._process = subprocess.Popen(
             argv,
@@ -97,33 +100,79 @@ class ExternalPolicy:
 
     # JSON-like comment
     # {
+    #   "責務": { "set_deadline": "対戦全体の期限を設定する" },
+    #   "引数": { "deadline": "期限（time.monotonic の時刻）。None なら無制限" },
+    #   "副作用": "以後の判断の制限時間が、2秒（timeout）と残りの対戦時間の小さい方になる"
+    # }
+    def set_deadline(self, deadline: float | None) -> None:
+        self._deadline = deadline
+
+    # JSON-like comment
+    # {
+    #   "責務": { "_send": "状態の JSON を別スレッドで標準入力へ書き、期限まで終わりを待つ" },
+    #   "処理": [
+    #     "書き込みと flush を送信スレッドで行う（子が読まないとブロックするため）",
+    #     "スレッドの終了を期限まで待つ。過ぎたら子を kill し、スレッドの終了を待つ"
+    #   ],
+    #   "引数": { "line": "送る1行（改行つき）", "end": "この判断の期限（time.monotonic の時刻）" },
+    #   "エラー": { "ExternalAIError": "書き込みの失敗、または期限の超過（子は強制終了済み）" },
+    #   "副作用": "標準入力へ書く。期限を過ぎたら子プロセスを kill する"
+    # }
+    def _send(self, line: str, end: float) -> None:
+        errors: list[BaseException] = []
+
+        def write() -> None:
+            try:
+                self._process.stdin.write(line)
+                self._process.stdin.flush()
+            except (BrokenPipeError, OSError, ValueError) as error:
+                errors.append(error)
+
+        sender = threading.Thread(target=write, daemon=True)
+        sender.start()
+        sender.join(timeout=max(0.0, end - time.monotonic()))
+        if sender.is_alive():
+            # 子が読まず書き込みが止まっている。強制終了してパイプを壊し、送信スレッドを回収する
+            self._process.kill()
+            sender.join()
+            raise ExternalAIError("外部 AI へ制限時間内に状態を送れない（強制終了した）")
+        if errors:
+            raise ExternalAIError(
+                f"外部 AI へ書けない（プロセスが終了した可能性）: {errors[0]}"
+            ) from errors[0]
+
+    # JSON-like comment
+    # {
     #   "責務": { "_exchange": "状態ビューを1行で送り、行動の1行を制限時間内に受け取る（検査はしない）" },
     #   "処理": [
-    #     "状態ビューの JSON を1行で標準入力へ書き、flush する",
-    #     "待ち行列から制限時間内に1行を取る",
+    #     "制限時間を、timeout と残りの対戦時間の小さい方にする（残りが 0 以下なら判断しない）",
+    #     "状態ビューの JSON を1行で _send で送る",
+    #     "待ち行列から残りの制限時間内に1行を取る",
     #     "行を JSON として読み、辞書を返す"
     #   ],
     #   "引数": { "view": "1家の視点の状態ビュー" },
     #   "戻り値": { "action": "外部プロセスが返した行動の辞書（合法かどうかは未検査）" },
     #   "エラー": {
-    #     "ExternalAIError": "書き込みに失敗、制限時間の超過、プロセスの終了、JSON として読めない行"
+    #     "ExternalAIError": "対戦の制限時間の超過、書き込みの失敗、応答の超過、プロセスの終了、JSON として読めない行"
     #   },
     #   "副作用": "外部プロセスの標準入力へ書き、標準出力から読む"
     # }
     def _exchange(self, view: StateView) -> dict:
+        now = time.monotonic()
+        limit = self._timeout
+        if self._deadline is not None:
+            remaining = self._deadline - now
+            if remaining <= 0:
+                raise ExternalAIError("対戦の制限時間を超えた")
+            limit = min(limit, remaining)
+        end = now + limit
         payload = json.dumps(view.to_dict(), ensure_ascii=False, separators=(",", ":"))
+        self._send(payload + "\n", end)
         try:
-            self._process.stdin.write(payload + "\n")
-            self._process.stdin.flush()
-        except (BrokenPipeError, OSError, ValueError) as error:
-            raise ExternalAIError(
-                f"外部 AI へ書けない（プロセスが終了した可能性）: {error}"
-            ) from error
-        try:
-            line = self._lines.get(timeout=self._timeout)
+            line = self._lines.get(timeout=max(0.0, end - time.monotonic()))
         except queue.Empty as error:
             raise ExternalAIError(
-                f"外部 AI が {self._timeout} 秒以内に応答しない"
+                f"外部 AI が {limit:.3g} 秒以内に応答しない"
             ) from error
         if line is None:
             raise ExternalAIError("外部 AI が終了した（応答が無い）")
