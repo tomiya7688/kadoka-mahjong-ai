@@ -9,7 +9,7 @@
     python3 scripts/agent_usage.py report
     python3 scripts/agent_usage.py gate --model sonnet --task "段階4: 半荘をリーグへ接続"
     python3 scripts/agent_usage.py add --model haiku --type general-purpose --task "..." --outcome ok --reason "既定"
-    python3 scripts/agent_usage.py report --ledger /path/to/other.jsonl
+    python3 scripts/agent_usage.py --ledger /path/to/other.jsonl report
 
 台帳の1行の形:
     {"date": "YYYY-MM-DD", "type": "...", "model": "haiku|sonnet|opus", "task": "...", "outcome": "ok|fail", "reason": "..."}
@@ -160,7 +160,7 @@ def decide_gate(records: list[Record], model: str, task: str) -> GateResult:
     return GateResult(False, reason)
 
 
-# {"責務": "台帳に起動の記録を1行追記する", "処理": "今日の日付を付けて JSON の1行にし、台帳の末尾に追記する。台帳の親ディレクトリが無ければ作る", "引数": {"path": "台帳ファイルのパス", "model": "モデル名", "type": "起動の種類", "task": "作業の名前", "outcome": "ok または fail", "reason": "理由"}, "戻り値": "なし", "副作用": "台帳ファイルへ1行追記する", "エラー": "OSの書き込みエラーはそのまま送出する", "補足": "日本語を読めるように ensure_ascii は使わない"}
+# {"責務": "台帳に起動の記録を1行追記する", "処理": "今日の日付を付けて JSON の1行にし、台帳の末尾に追記する。既存ファイルが空でなく末尾が改行でない時は、先に改行を1つ入れて行が連結されないようにする。台帳の親ディレクトリが無ければ作る", "引数": {"path": "台帳ファイルのパス", "model": "モデル名", "type": "起動の種類", "task": "作業の名前", "outcome": "ok または fail", "reason": "理由"}, "戻り値": "なし", "副作用": "台帳ファイルへ1行追記する（必要なら先頭に改行を1つ足す）", "エラー": "OSの書き込みエラーはそのまま送出する", "補足": "日本語を読めるように ensure_ascii は使わない。末尾改行の判定は最後の1バイトだけを読む"}
 def append_record(path: Path, model: str, type_: str, task: str, outcome: str, reason: str) -> None:
     row = {
         "date": datetime.date.today().isoformat(),
@@ -171,11 +171,19 @@ def append_record(path: Path, model: str, type_: str, task: str, outcome: str, r
         "reason": reason,
     }
     path.parent.mkdir(parents=True, exist_ok=True)
+    # 既存の末尾が改行でなければ、新しい行の前に改行を1つ入れる
+    needs_newline = False
+    if path.exists() and path.stat().st_size > 0:
+        with path.open("rb") as rf:
+            rf.seek(-1, 2)
+            needs_newline = rf.read(1) != b"\n"
     with path.open("a", encoding="utf-8") as f:
+        if needs_newline:
+            f.write("\n")
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-# {"責務": "コマンドライン引数を組み立て、各サブコマンドへ振り分ける", "処理": "argparse で引数を読み、report / gate / add を実行する", "引数": {"argv": "引数のリスト。None の時は sys.argv を使う"}, "戻り値": "終了コード（report と add は 0、gate は許可 0・不許可 1）", "副作用": "標準出力・標準エラーへ表示する。add は台帳へ追記する", "エラー": "引数の不正は argparse が終了コード 2 で止める", "補足": "テストから直接呼べるように関数にしている"}
+# {"責務": "コマンドライン引数を組み立て、各サブコマンドへ振り分ける", "処理": "argparse で引数を読み、report / gate / add を実行する。add は task が空白だけの時、台帳を変更する前に止める", "引数": {"argv": "引数のリスト。None の時は sys.argv を使う"}, "戻り値": "終了コード（report と add は 0、gate は許可 0・不許可 1）", "副作用": "標準出力・標準エラーへ表示する。add は台帳へ追記する（不正な task の時は追記しない）", "エラー": "引数の不正は argparse が終了コード 2 で止める。add の task が空白だけの時も終了コード 2（SystemExit）", "補足": "テストから直接呼べるように関数にしている"}
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="サブエージェントの起動記録を集計・判定する")
     parser.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER, help="台帳ファイルのパス")
@@ -197,6 +205,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "add":
+        # 空白だけの task は、台帳に書くと次回の読み込みで捨てられるため、書く前に止める
+        if not args.task.strip():
+            parser.error("--task は空白だけにできません")
         append_record(args.ledger, args.model, args.type_, args.task, args.outcome, args.reason)
         return 0
 

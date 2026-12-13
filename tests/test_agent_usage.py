@@ -172,6 +172,43 @@ def test_invalid_lines_skipped_with_line_number(tmp_path: Path, capsys: pytest.C
     assert "5 行目" not in captured.err
 
 
+def test_ledger_option_first_then_report_works(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    # --ledger を先頭に置いた形で report が動き、終了コード 0 で総数を表示する
+    ledger = _write_ledger(tmp_path / "l.jsonl", [_row("haiku"), _row("opus")])
+    assert agent_usage.main(["--ledger", str(ledger), "report"]) == 0
+    assert "記録の総数: 2" in capsys.readouterr().out
+
+
+def test_add_blank_task_rejected_and_ledger_unchanged(tmp_path: Path) -> None:
+    # task が空文字または空白だけの add は、終了コード 2 で止まり、台帳の内容を変えない
+    ledger = _write_ledger(tmp_path / "l.jsonl", [_row("haiku")])
+    before = ledger.read_bytes()
+    for task in ("", "   "):
+        with pytest.raises(SystemExit) as exc:
+            _run(["add", "--model", "haiku", "--type", "general-purpose", "--task", task,
+                  "--outcome", "ok", "--reason", "理由"], ledger)
+        assert exc.value.code != 0
+    assert ledger.read_bytes() == before
+
+
+@pytest.mark.parametrize("trailing_newline", [True, False])
+def test_add_after_ledger_increases_total_by_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], trailing_newline: bool
+) -> None:
+    # 末尾に改行が無い台帳へ add しても、新旧の行が連結されず、総数が元の件数+1 になる
+    rows = [_row("haiku"), _row("sonnet")]
+    ledger = tmp_path / "l.jsonl"
+    ledger.write_text("\n".join(rows) + ("\n" if trailing_newline else ""), encoding="utf-8")
+    assert _run(["add", "--model", "haiku", "--type", "general-purpose", "--task", "作業B",
+                 "--outcome", "ok", "--reason", "既定"], ledger) == 0
+    # 追記後は、行が3つになり、空行や連結された行が無いこと
+    assert len(ledger.read_text(encoding="utf-8").splitlines()) == 3
+    assert _run(["report"], ledger) == 0
+    captured = capsys.readouterr()
+    assert "記録の総数: 3" in captured.out
+    assert captured.err == ""
+
+
 def test_real_ledger_is_not_touched_by_tests() -> None:
     # テストは既定の台帳を使わない。既定パスは ROOT 配下の docs/process にある想定の確認のみ
     assert agent_usage.DEFAULT_LEDGER == ROOT / "docs" / "process" / "agent-ledger.jsonl"

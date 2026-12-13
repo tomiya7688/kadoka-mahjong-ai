@@ -11,3 +11,4 @@
 {"date":"2026-12-13","type":"implementer","model":"haiku","task":"副露の行動識別子を直す","outcome":"ok","reason":"既定"}
 {"date":"2026-12-13","type":"implementer","model":"haiku","task":"受け入れ枚数の部品を実装","outcome":"ok","reason":"既定"}
 {"date":"2026-12-13","type":"implementer","model":"haiku","task":"受け入れ計算を任意フラグ化","outcome":"ok","reason":"既定"}
+{"date": "2026-12-13", "type": "implementer", "model": "haiku", "task": "agent_usage のレビュー指摘3件を修正", "outcome": "ok", "reason": "既定"}
