@@ -438,3 +438,10 @@ def test_policy_receives_the_table_view_with_discards_dora_and_riichi():
     assert view.discards[1] == (17,)
     assert view.riichi[1] is True
     assert view.fixed_melds == 0
+
+
+def test_serve_rejects_exec_ai(capsys):
+    from mahjong_app.__main__ import main
+
+    assert main(["serve", "--stdio", "--ai", "exec:python3 bot.py"]) == 2
+    assert "exec:" in capsys.readouterr().err
