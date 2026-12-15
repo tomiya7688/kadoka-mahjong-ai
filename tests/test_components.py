@@ -11,6 +11,7 @@ from mahjong.components import (
     COMPONENTS,
     POSITION_WEIGHT,
     WIN_SCORE,
+    ConnectionComponent,
     PositionComponent,
     ShantenComponent,
     UkeireComponent,
@@ -170,3 +171,44 @@ def test_position_component_scores_win_as_win_score():
 def test_position_component_is_registered():
     # COMPONENTS に "position" が登録されている
     assert isinstance(COMPONENTS["position"], PositionComponent)
+
+
+def test_connection_component_counts_adjacent_and_gap_tiles_of_same_suit():
+    # 3m を捨てる打牌の点数は、同じ数牌の差が1または2の手牌（1m・2m・4m・5m）の枚数の負の値（3m 自身は数えない）
+    base = build_view(draw(start_round(21))[0], 0)
+    own_hand = [0] * 34
+    for kind in (kind_of_name("1m"), kind_of_name("2m"), kind_of_name("3m"), kind_of_name("4m"), kind_of_name("5m"), kind_of_name("1p")):
+        own_hand[kind] += 1
+    discard = {"type": "discard", "kind": kind_of_name("3m"), "riichi": False}
+    view = replace(base, own_hand=tuple(own_hand), legal=(discard,))
+    scores = ConnectionComponent().scores(view)
+    # 1m・2m・4m・5m の4枚。1p は別の種類の数牌なので数えない
+    assert scores[action_key(discard)] == -4.0
+
+
+def test_connection_component_scores_honor_as_zero_and_pass_as_zero():
+    # 字牌の打牌は連が無いので 0、見送りも 0
+    base = build_view(draw(start_round(21))[0], 0)
+    own_hand = [0] * 34
+    own_hand[kind_of_name("1z")] = 2
+    own_hand[kind_of_name("2z")] = 1
+    honor = {"type": "discard", "kind": kind_of_name("1z"), "riichi": False}
+    view = replace(base, own_hand=tuple(own_hand), legal=(honor, {"type": "pass"}))
+    scores = ConnectionComponent().scores(view)
+    assert scores[action_key(honor)] == 0.0
+    assert scores["pass"] == 0.0
+
+
+def test_connection_component_scores_win_as_win_score():
+    # 和了（tsumo、ron）は WIN_SCORE
+    base = build_view(draw(start_round(21))[0], 0)
+    view = replace(base, legal=({"type": "tsumo"}, {"type": "ron"}))
+    scores = ConnectionComponent().scores(view)
+    assert scores["tsumo"] == WIN_SCORE
+    assert scores["ron"] == WIN_SCORE
+
+
+def test_connection_component_is_registered():
+    # COMPONENTS に "connection" が登録されている
+    assert isinstance(COMPONENTS["connection"], ConnectionComponent)
+    assert ConnectionComponent.name == "connection"
