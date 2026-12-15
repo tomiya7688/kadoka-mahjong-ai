@@ -7,7 +7,17 @@ from dataclasses import replace
 
 import pytest
 
-from mahjong.components import COMPONENTS, ShantenComponent, UkeireComponent, action_key, combine, make_policy
+from mahjong.components import (
+    COMPONENTS,
+    POSITION_WEIGHT,
+    WIN_SCORE,
+    PositionComponent,
+    ShantenComponent,
+    UkeireComponent,
+    action_key,
+    combine,
+    make_policy,
+)
 from mahjong.reference import draw, start_round
 from mahjong.sample_ai import pick_min_shanten
 from mahjong.shanten import ukeire
@@ -120,3 +130,43 @@ def test_ukeire_component_scores_discards_tsumo_and_pass():
         assert scores[action_key(action)] == float(base.discard_ukeire[action["kind"]])
     assert scores["tsumo"] == 1000.0
     assert scores["pass"] == 0.0
+
+
+def test_position_component_prefers_low_value_discards():
+    # 字牌と 1・9 の打牌は、3・5 の打牌より点数が大きい（価値が低いので捨てやすい）
+    base = build_view(draw(start_round(21))[0], 0)
+    low_kinds = [kind_of_name("1m"), kind_of_name("9m"), kind_of_name("1z")]
+    high_kinds = [kind_of_name("3m"), kind_of_name("5m")]
+    discards = [
+        {"type": "discard", "kind": kind, "riichi": False} for kind in low_kinds + high_kinds
+    ]
+    view = replace(base, legal=tuple(discards))
+    scores = PositionComponent().scores(view)
+    low = [scores[action_key({"type": "discard", "kind": k, "riichi": False})] for k in low_kinds]
+    high = [scores[action_key({"type": "discard", "kind": k, "riichi": False})] for k in high_kinds]
+    assert min(low) > max(high)
+
+
+def test_position_component_scores_negative_weight_for_discards():
+    # 打牌の点数は -POSITION_WEIGHT[kind] に等しい
+    base = build_view(draw(start_round(21))[0], 0)
+    discards = [{"type": "discard", "kind": kind, "riichi": False} for kind in range(34)]
+    view = replace(base, legal=tuple(discards))
+    scores = PositionComponent().scores(view)
+    for action in discards:
+        assert scores[action_key(action)] == -POSITION_WEIGHT[action["kind"]]
+
+
+def test_position_component_scores_win_as_win_score():
+    # 和了は WIN_SCORE、見送りは 0
+    base = build_view(draw(start_round(21))[0], 0)
+    view = replace(base, legal=({"type": "tsumo"}, {"type": "ron"}, {"type": "pass"}))
+    scores = PositionComponent().scores(view)
+    assert scores["tsumo"] == WIN_SCORE
+    assert scores["ron"] == WIN_SCORE
+    assert scores["pass"] == 0.0
+
+
+def test_position_component_is_registered():
+    # COMPONENTS に "position" が登録されている
+    assert isinstance(COMPONENTS["position"], PositionComponent)

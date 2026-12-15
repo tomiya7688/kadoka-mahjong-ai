@@ -12,6 +12,21 @@ from mahjong.state_view import StateView
 WIN_SCORE = 1000.0
 # 向聴数が分からない打牌の既定の向聴数（大きすぎる値で、最も悪い扱いにする）
 UNKNOWN_SHANTEN = 99
+# 数牌の数字（1〜9）ごとの位置の価値（1 と 9 は端で低く、5 付近ほど高い）
+_NUMBER_WEIGHT = (1.0, 2.0, 3.0, 4.0, 4.0, 4.0, 3.0, 2.0, 1.0)
+# JSON-like comment
+# {
+#   "責務": { "POSITION_WEIGHT": "牌の種類（0〜33）ごとの位置の価値の表（オセロの位置の重み表に当たる）" },
+#   "処理": [
+#     "数牌（0〜26）は、kind % 9 の位置を _NUMBER_WEIGHT で引く（数字 1〜9 に対応）",
+#     "字牌（27〜33）は 1.0 とする"
+#   ],
+#   "フィールド": { "POSITION_WEIGHT": "長さ34のタプル。添字は牌の種類、値は価値（小さいほど捨てやすい）" },
+#   "補足": ["値の並びは 1・9 が 1.0、2・8 が 2.0、3・7 が 3.0、4〜6 が 4.0"]
+# }
+POSITION_WEIGHT: tuple[float, ...] = tuple(
+    1.0 if kind >= 27 else _NUMBER_WEIGHT[kind % 9] for kind in range(34)
+)
 
 
 # JSON-like comment
@@ -139,8 +154,50 @@ class UkeireComponent:
         return result
 
 
+# JSON-like comment
+# {
+#   "責務": { "PositionComponent": "位置の重みの部品。打牌は牌の種類ごとの価値の負の値（価値が低い牌ほど良い）、和了は大きな定数、見送りは 0 の点数を付ける" },
+#   "フィールド": { "name": "部品の名前（position）" },
+#   "処理": [
+#     "打牌は、POSITION_WEIGHT の価値の負の値を点数にする",
+#     "ツモ和了とロン和了は、大きな定数を点数にする",
+#     "見送りと、その他の型は 0 を点数にする"
+#   ],
+#   "補足": ["オセロの位置の重み表に当たる考え方。価値の低い牌から捨てる評価（点数は大きいほど良い）"]
+# }
+class PositionComponent:
+    name = "position"
+
+    # JSON-like comment
+    # {
+    #   "責務": { "scores": "合法な行動ごとに、牌の位置の重みに基づく点数を求める" },
+    #   "処理": [
+    #     "打牌は、POSITION_WEIGHT の値の負の値を点数にする",
+    #     "和了（tsumo、ron）は WIN_SCORE を点数にする",
+    #     "それ以外（pass など）は 0 を点数にする"
+    #   ],
+    #   "引数": { "view": "1家の視点の状態ビュー" },
+    #   "戻り値": { "scores": "行動の識別子から点数への辞書" }
+    # }
+    def scores(self, view: StateView) -> dict[str, float]:
+        result: dict[str, float] = {}
+        for action in view.legal:
+            key = action_key(action)
+            if action["type"] == "discard":
+                result[key] = -POSITION_WEIGHT[action["kind"]]
+            elif action["type"] in ("tsumo", "ron"):
+                result[key] = WIN_SCORE
+            else:
+                result[key] = 0.0
+        return result
+
+
 # 既定の部品の登録（部品の名前 → 部品）。make_policy はこの登録から部品を選ぶ
-COMPONENTS: dict[str, Component] = {"shanten": ShantenComponent(), "ukeire": UkeireComponent()}
+COMPONENTS: dict[str, Component] = {
+    "shanten": ShantenComponent(),
+    "ukeire": UkeireComponent(),
+    "position": PositionComponent(),
+}
 
 
 # JSON-like comment
