@@ -18,5 +18,5 @@ python3 scripts/context_route.py --all       # 全行を出す
 | AIの部品（評価・組み合わせ・重み） | src/mahjong/components.py, tests/test_components.py | [AIの部品](docs/features/ai-components.md) | `python3 -m pytest -q tests/test_components.py` |
 | AIのリーグ（登録・対戦・成績） | src/mahjong_app/league.py, src/mahjong_app/league_cli.py, tests/test_league_cli.py | [AIのリーグ](docs/features/ai-league.md) | `python3 -m pytest -q tests/test_league_cli.py` |
 | 依存方向と層の検査 | scripts/check_architecture.py, tests/test_architecture.py | [依存方向の検査](docs/features/architecture-check.md) | `python3 -m pytest -q tests/test_architecture.py` |
-| 文書の検査・作業の規則 | tools/check_docs.py, docs/process/work-unit.md | [作業の単位の基準](docs/process/work-unit.md) | `python3 scripts/check_docs.py` |
+| 文書の検査・作業の規則 | scripts/check_docs.py, tests/test_docs_check.py, docs/process/work-unit.md | [作業の単位の基準](docs/process/work-unit.md) | `python3 scripts/check_docs.py` |
 | 全体の検査（CI と同じ） | scripts/check_all.sh | [設計書の目次](docs/README.md) | `bash scripts/check_all.sh` |
