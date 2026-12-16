@@ -82,3 +82,23 @@ def test_view_fields_hide_other_hands():
             if field.name == "own_hand":
                 continue
             assert getattr(view, field.name) != other, field.name
+
+
+# JSON-like comment
+# {
+#   "責務": { "test_visible_counts_come_from_public_info_only": "見えている枚数と残りの枚数が、自分の手牌とドラ表示牌だけから求めた期待値と一致することを確かめる" },
+#   "処理": [
+#     "seed 1 の局の配牌直後（副露・捨て牌なし）の視点を作る",
+#     "期待する見えている枚数を、自分の手牌とドラ表示牌の枚数の和で作る",
+#     "期待する残りの枚数を、4 から見えている枚数を引いて0未満にしない値で作る",
+#     "視点の visible と remaining が期待値と一致することを確かめる"
+#   ],
+#   "検証の意図": "他家の手牌の枚数が、公開情報の計算結果に混入していないことを、期待値との完全一致で確かめる"
+# }
+def test_visible_counts_come_from_public_info_only():
+    state = start_round(seed=1)
+    view = build_view(state, 0)
+    expected_visible = [a + b for a, b in zip(view.own_hand, _count_tuple(view.dora_indicators))]
+    expected_remaining = [max(0, 4 - n) for n in expected_visible]
+    assert tuple(expected_visible) == tuple(view.visible)
+    assert tuple(expected_remaining) == tuple(view.remaining)
