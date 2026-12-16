@@ -192,11 +192,62 @@ class PositionComponent:
         return result
 
 
+# JSON-like comment
+# {
+#   "責務": { "ConnectionComponent": "連の数の部品。打牌は捨てる牌の連の数の負の値（連が多い牌ほど残す）、和了は大きな定数、見送りは 0 の点数を付ける" },
+#   "フィールド": { "name": "部品の名前（connection）" },
+#   "処理": [
+#     "打牌は、手牌で同じ数牌の種類の差が1または2（隣または隔て）の枚数を数え、その負の値を点数にする（字牌は 0）",
+#     "ツモ和了とロン和了は、大きな定数を点数にする",
+#     "見送りと、その他の型は 0 を点数にする"
+#   ],
+#   "補足": ["五目並べの連の考え方に当たる。連が多い牌は手牌の形を作りやすいので、捨てにくくする（点数は大きいほど良い）"]
+# }
+class ConnectionComponent:
+    name = "connection"
+
+    # JSON-like comment
+    # {
+    #   "責務": { "scores": "合法な行動ごとに、連の数に基づく点数を求める" },
+    #   "処理": [
+    #     "打牌は、連の数の負の値を点数にする（連の数は手牌の同じ数牌の種類の差が1または2の枚数の合計）",
+    #     "和了（tsumo、ron）は WIN_SCORE を点数にする",
+    #     "それ以外（pass など）は 0 を点数にする"
+    #   ],
+    #   "引数": { "view": "1家の視点の状態ビュー" },
+    #   "戻り値": { "scores": "行動の識別子から点数への辞書" }
+    # }
+    def scores(self, view: StateView) -> dict[str, float]:
+        result: dict[str, float] = {}
+        hand = view.own_hand
+        for action in view.legal:
+            key = action_key(action)
+            if action["type"] == "discard":
+                kind = action["kind"]
+                # 字牌（27 以上）は連を作らないので 0 とする
+                if kind >= 27:
+                    result[key] = 0.0
+                    continue
+                # 同じ数牌の種類（3 色ごとの 9 種）の中で、差が1または2の種類の枚数を数える
+                suit_start = (kind // 9) * 9
+                count = 0
+                for other in (kind - 2, kind - 1, kind + 1, kind + 2):
+                    if suit_start <= other < suit_start + 9:
+                        count += hand[other]
+                result[key] = -float(count)
+            elif action["type"] in ("tsumo", "ron"):
+                result[key] = WIN_SCORE
+            else:
+                result[key] = 0.0
+        return result
+
+
 # 既定の部品の登録（部品の名前 → 部品）。make_policy はこの登録から部品を選ぶ
 COMPONENTS: dict[str, Component] = {
     "shanten": ShantenComponent(),
     "ukeire": UkeireComponent(),
     "position": PositionComponent(),
+    "connection": ConnectionComponent(),
 }
 
 
