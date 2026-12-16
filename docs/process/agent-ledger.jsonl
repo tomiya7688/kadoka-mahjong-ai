@@ -15,5 +15,6 @@
 {"date": "2026-12-13", "type": "implementer", "model": "haiku", "task": "公開枚数: 参照経路の鳴かれた捨て牌(taken)", "outcome": "ok", "reason": "テスト3件と既存テストが通過"}
 {"date": "2026-12-13", "type": "implementer", "model": "haiku", "task": "公開枚数: 対戦経路 fast.py の taken", "outcome": "ok", "reason": "関連テスト140件通過"}
 {"date": "2026-12-15", "type": "implementer", "model": "haiku", "task": "位置の重み（PositionComponent）", "outcome": "ok", "reason": "組み合わせ部品の一つとして、牌の位置の重みを追加"}
+{"date": "2026-12-16", "type": "implementer", "model": "haiku", "task": "九種九牌の行動の実装", "outcome": "ok", "reason": "起動。結果は確認後に記録"}
 {"date": "2026-12-16", "type": "implementer", "model": "haiku", "task": "状態ビューの合法手をエンジンと一致させる", "outcome": "ok", "reason": "起動。結果は確認後に記録"}
 {"date": "2026-12-16", "type": "implementer", "model": "haiku", "task": "途中流局（四家立直・四風連打）の実装", "outcome": "ok", "reason": "起動。結果は確認後に記録"}

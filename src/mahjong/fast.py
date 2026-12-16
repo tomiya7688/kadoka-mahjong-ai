@@ -17,6 +17,7 @@ from mahjong.hand import (
     win_form,
     win_score,
 )
+from mahjong.kyuushu import can_declare_kyuushu
 from mahjong.nagashi import is_terminal_or_honor, nagashi_seats
 from mahjong.open_hand import MELD_KAN
 from mahjong.policy import choose_discard
@@ -104,13 +105,15 @@ class FastRound:
     #     "山が尽きていれば流局とする",
     #     "引いた牌を枚数配列に加える",
     #     "和了形で役があれば tsumo とする",
+    #     "declare_kyuushu なら、九種九牌の条件を確かめ、満たせば流局とする",
     #     "加槓・暗槓を行い、嶺上牌を引いて和了を確かめる（上限まで繰り返す）",
     #     "副露していれば単純な規則、そうでなければ打牌の方針に従って捨てる",
     #     "捨て牌に対して _resolve で他家の和了と副露を調べる"
     #   ],
+    #   "引数": { "declare_kyuushu": "九種九牌を宣言するなら真（条件を満たさないのに真なら例外）" },
     #   "戻り値": { "event": "tsumo、ron、ryukyoku、discard、call のいずれか" }
     # }
-    def play_turn(self) -> str:
+    def play_turn(self, declare_kyuushu: bool = False) -> str:
         # 王牌を除いた山が尽きていれば流局
         live_end = len(self.wall) - DEAD_WALL_SIZE
         if self.draw_pos >= live_end:
@@ -124,6 +127,12 @@ class FastRound:
         self._take(turn, tile)
         if self._tsumo_if_win(turn, self.last_draw):
             return "tsumo"
+        # 九種九牌の宣言は、第一ツモの直後で条件を満たすときだけ流局とする（満たさなければ例外）
+        if declare_kyuushu:
+            if not can_declare_kyuushu(self.counts[turn], self.discards, turn, self.calls, self.melds):
+                raise RuntimeError("九種九牌が選ばれたが、宣言できる条件を満たしていない")
+            self.result = ("ryukyoku",)
+            return "ryukyoku"
         # 加槓・暗槓を、できる限り行う
         while self.kans < MAX_KANS:
             options = own_kan_options(self.counts[turn], self.melds[turn])
