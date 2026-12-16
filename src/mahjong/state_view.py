@@ -2,7 +2,7 @@
 
 公開情報だけを入れる（他家の手牌の牌の種類は入れない）。
 向聴数・有効牌・フリテンなどの計算結果も入れる（[AIの差し込み口](../../docs/features/ai-interface.md)）。
-行動は、打牌・ツモ和了・ロン和了・見送りの4種類。鳴き（ポン・チー・カン）と立直の宣言は、この版では含めない。
+行動は、自分の手番ではエンジンの合法手（打牌・立直・ツモ和了・加槓・暗槓）、他家の捨て牌へは窓の行動（ロン・副露・見送り）。
 """
 
 from dataclasses import dataclass, field
@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from mahjong.dora import indicator_kinds
 from mahjong.hand import MAX_KANS, MAX_MELDS, call_options, meld_tile_kinds
 from mahjong.open_hand import MELD_CHI, MELD_KAN
-from mahjong.reference import SEAT_COUNT, RoundState, _counts, tsumo_score
+from mahjong.reference import SEAT_COUNT, RoundState, _counts
 from mahjong.ron import ron_check
 from mahjong.shanten import discard_shanten, shanten, ukeire as ukeire_kinds, waits
 from mahjong.tiles import KIND_COUNT
@@ -132,18 +132,19 @@ def _visible_counts(state: RoundState, seat: int, dora: list[int]) -> list[int]:
 
 # JSON-like comment
 # {
-#   "責務": { "_legal_actions": "1家が、今の局の状態でできる行動（打牌・ツモ和了・ロン和了・見送り）を並べる" },
+#   "責務": { "_legal_actions": "1家が、今の局の状態でできる行動（自分の手番の行動、または捨て牌へのロン・副露・見送り）を並べる" },
 #   "処理": [
 #     "局が終わっていれば、行動はない",
-#     "自分の手番なら、手牌の各種類の打牌と、ツモ和了（和了形なら）を並べる",
-#     "自分の手番でなければ、ロン和了（ロンできるなら）と見送りを並べる"
+#     "自分の手番なら、エンジンの合法手（interface.legal_actions）を並べる（打牌・立直・ツモ和了・加槓・暗槓）",
+#     "自分の手番でなければ、ロン和了（ロンできるなら）と見送りを並べる（window_actions）"
 #   ],
 #   "引数": {
 #     "state": "局の状態",
 #     "seat": "行動する家の座席",
 #     "discarder": "捨て牌に対するロンの窓なら、捨てた家の座席（None なら自分の手番）"
 #   },
-#   "戻り値": { "actions": "行動の辞書の列" }
+#   "戻り値": { "actions": "行動の辞書の列" },
+#   "補足": ["interface は state_view を import するため、循環を避けるために関数の中で import する"]
 # }
 def _legal_actions(state: RoundState, seat: int, discarder: int | None) -> tuple:
     if state.result is not None:
@@ -151,10 +152,10 @@ def _legal_actions(state: RoundState, seat: int, discarder: int | None) -> tuple
     if discarder is None:
         if state.turn != seat:
             return ()
-        actions = [{"type": "discard", "kind": kind, "riichi": False} for kind in sorted(set(state.hands[seat]))]
-        if state.last_draw is not None and tsumo_score(state) is not None:
-            actions.append({"type": "tsumo"})
-        return tuple(actions)
+        # 循環 import を避けるため、interface は関数の中で読む
+        from mahjong.interface import legal_actions
+
+        return tuple(legal_actions(state, seat))
     return window_actions(state, seat, discarder)
 
 

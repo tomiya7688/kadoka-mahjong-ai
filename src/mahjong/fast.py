@@ -24,7 +24,7 @@ from mahjong.policy import choose_discard
 from mahjong.ron import ron_check, ron_points
 from mahjong.rules import DEFAULT_RULES, RuleSet
 from mahjong.scoring import Score, first_draw_flags, tsumo_context
-from mahjong.tiles import KIND_COUNT
+from mahjong.tiles import KIND_COUNT, WIND_KINDS
 from mahjong.wall import DEAD_WALL_SIZE, build_wall, is_red_tile, tile_kind
 
 # 配牌の枚数（1家あたり）
@@ -178,6 +178,7 @@ class FastRound:
     #     "他家のロンを調べる。3家なら流局、1家か2家ならロン和了とする",
     #     "誰もロンしなければ、大明槓・ポン（どの家でも）かチー（次の家だけ）を調べる",
     #     "大明槓なら嶺上牌を引いて和了を確かめる。四槓散了なら流局とする",
+    #     "副露がなければ、四家立直・四風連打の途中流局を調べ、成立すれば流局とする",
     #     "副露があれば、その家の枚数と副露を更新し、続けてその家が打牌する。同じ判定を繰り返す"
     #   ],
     #   "引数": { "discarder": "捨てた家", "kind": "捨てた牌の種類" },
@@ -207,6 +208,10 @@ class FastRound:
                 kan_allowed=self.kans < MAX_KANS,
             )
             if choice is None:
+                # ロンも副露も出ずに打牌が通った時点で、四家立直・四風連打の途中流局を判定する
+                if self._four_riichi_abort() or self._four_wind_abort():
+                    self.result = ("ryukyoku",)
+                    return "ryukyoku"
                 return "call" if called else "discard"
             caller, option = choice
             concealed, melds = apply_call(self.counts[caller], self.melds[caller], option, kind)
@@ -344,6 +349,33 @@ class FastRound:
             return False
         owners = [seat for seat in range(SEAT_COUNT) if kan_count(self.melds[seat]) > 0]
         return len(owners) > 1
+
+    # JSON-like comment
+    # {
+    #   "責務": { "_four_riichi_abort": "4家全員が立直している（4人目の立直の打牌が通った）かを判定する" },
+    #   "戻り値": { "abort": "4家全員が立直していれば真" },
+    #   "補足": ["ロンが出た場合は呼ばれない（ロンなら流局にしない）"]
+    # }
+    def _four_riichi_abort(self) -> bool:
+        return all(self.riichi)
+
+    # JSON-like comment
+    # {
+    #   "責務": { "_four_wind_abort": "第一巡で4家の第一打が同じ風牌で、鳴きが1度も無いかを判定する" },
+    #   "処理": [
+    #     "鳴きや加槓・暗槓が1度でもあれば成立しない（第一巡の途中の鳴きを含む）",
+    #     "4家がそれぞれ1回ずつ打牌し終えていなければ判定しない",
+    #     "4家の第一打が同じ風牌なら成立する"
+    #   ],
+    #   "戻り値": { "abort": "四風連打なら真" }
+    # }
+    def _four_wind_abort(self) -> bool:
+        if self.calls != 0:
+            return False
+        if any(len(seat_discards) != 1 for seat_discards in self.discards):
+            return False
+        first = self.discards[0][0]
+        return first in WIND_KINDS and all(seat_discards[0] == first for seat_discards in self.discards)
 
     # JSON-like comment
     # {
