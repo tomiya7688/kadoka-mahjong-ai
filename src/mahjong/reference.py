@@ -20,6 +20,7 @@ from mahjong.hand import (
     win_form,
     win_score,
 )
+from mahjong.kyuushu import can_declare_kyuushu
 from mahjong.nagashi import is_terminal_or_honor, nagashi_seats
 from mahjong.open_hand import MELD_CHI, MELD_KAN
 from mahjong.policy import choose_discard
@@ -264,6 +265,7 @@ def discard(state: RoundState, kind: int, declare_riichi: bool = False) -> Round
 #     "和了形で役があれば、ツモ和了とする",
 #     "加槓・暗槓ができれば行い、嶺上牌を引いて和了を確かめる（上限まで繰り返す）",
 #     "打牌は、副露していれば単純な規則、そうでなければ打牌の方針に従う",
+#     "判断関数が選んだ九種九牌は、条件を満たすときだけ流局とする（宣言しない既定の動き）",
 #     "捨て牌に対して _resolve で他家の和了と副露を調べる"
 #   ],
 #   "引数": { "state": "現在の局の状態" },
@@ -294,6 +296,11 @@ def play_turn(state: RoundState, decide: Decide | None = None) -> tuple[RoundSta
             if won is None:
                 raise RuntimeError("自摸和了が選ばれたが、和了の形になっていない")
             return won, "tsumo"
+        # 九種九牌の宣言は、第一ツモの直後で条件を満たすときだけ流局とする（満たさなければ例外）
+        if first_answer["type"] == "kyuushu":
+            if not can_declare_kyuushu(_counts(drawn.hands[turn]), drawn.discards, turn, drawn.calls, drawn.melds):
+                raise RuntimeError("九種九牌が選ばれたが、宣言できる条件を満たしていない")
+            return replace(drawn, result=("ryukyoku",)), "ryukyoku"
     # 加槓・暗槓を、できる限り行う（嶺上牌を引いて、和了を確かめる）
     current = drawn
     while current.kans < MAX_KANS:

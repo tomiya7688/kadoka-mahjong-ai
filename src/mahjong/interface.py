@@ -12,6 +12,7 @@ import json
 from mahjong.dora import indicator_kinds
 from mahjong.hand import MAX_KANS, MAX_MELDS, call_options, own_kan_options, waits
 from mahjong.open_hand import MELD_CHI, MELD_KAN
+from mahjong.kyuushu import can_declare_kyuushu
 from mahjong.reference import RoundState, _tsumo_result as tsumo_result, _counts
 from mahjong.ron import ron_check
 from mahjong.state_view import window_actions as state_view_window_actions
@@ -27,7 +28,11 @@ ACTION_PASS = "pass"
 # 副露（ポン・チー・大明槓）と、自分の手番の槓（加槓・暗槓）
 ACTION_CALL = "call"
 ACTION_KAN = "kan"
-ACTION_TYPES = (ACTION_DISCARD, ACTION_TSUMO, ACTION_RON, ACTION_PASS, ACTION_CALL, ACTION_KAN)
+# 手番の家が、第一ツモの直後に宣言して流局する（九種九牌）
+ACTION_KYUUSHU = "kyuushu"
+ACTION_TYPES = (
+    ACTION_DISCARD, ACTION_TSUMO, ACTION_RON, ACTION_PASS, ACTION_CALL, ACTION_KAN, ACTION_KYUUSHU,
+)
 # 副露と槓の種類の文字（open_hand の MELD_* と同じ）
 MELD_TYPES = ("p", "c", "k", "a")
 
@@ -65,8 +70,8 @@ def observe(state: RoundState, seat: int) -> dict:
 
 # JSON-like comment
 # {
-#   "責務": { "legal_actions": "1家が、今の局の状態でできる行動の一覧を作る（打牌とツモ和了）" },
-#   "処理": ["手番の家なら、手牌の各種類の打牌を並べる", "ツモ和了の形なら、ツモ和了を加える", "手番でなければ行動はない（ロンと副露の窓は含まない）"],
+#   "責務": { "legal_actions": "1家が、今の局の状態でできる行動の一覧を作る（打牌、ツモ和了、九種九牌）" },
+#   "処理": ["手番の家なら、手牌の各種類の打牌を並べる", "ツモ和了の形なら、ツモ和了を加える", "第一ツモの直後で九種九牌を宣言できるなら、九種九牌を加える", "手番でなければ行動はない（ロンと副露の窓は含まない）"],
 #   "引数": { "state": "局の状態", "seat": "行動する家の座席" },
 #   "戻り値": { "actions": "行動の辞書の列" }
 # }
@@ -79,6 +84,9 @@ def legal_actions(state: RoundState, seat: int) -> list[dict]:
     # 自摸の和了（引いた牌で和了の形と役がある）
     if state.last_draw is not None and tsumo_result(state, seat, state.last_draw) is not None:
         actions.append({"type": ACTION_TSUMO})
+    # 九種九牌（第一ツモの直後に、么九牌が9種類以上ある）。宣言すると流局する
+    if can_declare_kyuushu(counts, state.discards, seat, state.calls, state.melds):
+        actions.append({"type": ACTION_KYUUSHU})
     # 加槓と暗槓（槓の上限まで）
     if state.kans < MAX_KANS:
         for meld, kind in own_kan_options(counts, state.melds[seat]):
