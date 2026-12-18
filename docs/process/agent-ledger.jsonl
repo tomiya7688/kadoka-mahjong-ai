@@ -18,3 +18,7 @@
 {"date": "2026-12-16", "type": "implementer", "model": "haiku", "task": "九種九牌の行動の実装", "outcome": "ok", "reason": "起動。結果は確認後に記録"}
 {"date": "2026-12-16", "type": "implementer", "model": "haiku", "task": "状態ビューの合法手をエンジンと一致させる", "outcome": "ok", "reason": "起動。結果は確認後に記録"}
 {"date": "2026-12-16", "type": "implementer", "model": "haiku", "task": "途中流局（四家立直・四風連打）の実装", "outcome": "ok", "reason": "起動。結果は確認後に記録"}
+{"date": "2026-12-18", "type": "implementer", "model": "haiku", "task": "並列単位（material）の評価・探索・重み付けの部品", "outcome": "ok", "reason": "並列起動。結果は確認後に記録"}
+{"date": "2026-12-18", "type": "implementer", "model": "haiku", "task": "並列単位（bandit）の評価・探索・重み付けの部品", "outcome": "ok", "reason": "並列起動。結果は確認後に記録"}
+{"date": "2026-12-18", "type": "implementer", "model": "haiku", "task": "並列単位（diversity）の評価・探索・重み付けの部品", "outcome": "ok", "reason": "並列起動。結果は確認後に記録"}
+{"date": "2026-12-18", "type": "implementer", "model": "haiku", "task": "並列単位（weighting）の評価・探索・重み付けの部品", "outcome": "ok", "reason": "並列起動。結果は確認後に記録"}
