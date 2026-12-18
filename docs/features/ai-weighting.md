@@ -50,7 +50,7 @@
 
 行動 `a` の合計点 `S(a)` は、重み `w_p` と部品 `p` の点数 `s_p(a)` で次のように定義します。
 
-```
+```text
 S(a) = Σ_{p: w_p ≠ 0} w_p × s_p(a)     （s_p(a) が無い行動は 0）
 ```
 
@@ -72,7 +72,7 @@ S(a) = Σ_{p: w_p ≠ 0} w_p × s_p(a)     （s_p(a) が無い行動は 0）
 
 作業ディレクトリで次を実行します。
 
-```
+```text
 python3 -m pytest -q tests/test_weighting.py
 ```
 
