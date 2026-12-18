@@ -6,7 +6,7 @@
 - 状態: 一部実装（向聴数・受け入れ枚数・位置の重み・連の数え上げの部品と、重み付きの組み合わせ・方針の作成を実装済み。他の評価の部品は未実装）
 - 最終確認日: 2026-12-15
 - 親ページ: [設計書の目次](../README.md)
-- 関連機能・ADR: [AIパッケージの定義（ADR-0022）](../decisions/0022-ai-package-and-components.md)、[AIの差し込み口](ai-interface.md)、[AIのリーグ](ai-league.md)
+- 関連機能・ADR: [AIパッケージの定義（ADR-0022）](../decisions/0022-ai-package-and-components.md)、[AIの差し込み口](ai-interface.md)、[AIのリーグ](ai-league.md)、[評価部品: 手牌の多様性](ai-method-diversity.md)
 
 ## 背景と範囲
 
