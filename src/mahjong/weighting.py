@@ -32,8 +32,9 @@ def _check_finite(name: str, value: float) -> float:
 #     "辞書が空なら ValueError にする",
 #     "各重みが有限な値（math.isfinite）であることを確かめる",
 #     "負の重みがあれば ValueError にする",
-#     "重みの合計が 0 以下なら ValueError にする",
-#     "各重みを合計で割った新しい辞書を返す（入力の辞書は変えない）"
+#     "最大の重みが 0 以下（全部 0）なら ValueError にする",
+#     "各重みを最大の重みで割ってから合計し、その合計で割った新しい辞書を返す（入力の辞書は変えない）",
+#     "最大の重みで先に割るので、重みの合計がオーバーフローする大きさでも結果は有限になる"
 #   ],
 #   "引数": { "weights": "部品の名前から重みへの辞書" },
 #   "戻り値": { "weights": "部品の名前から正規化した重みへの新しい辞書（合計は 1）" },
@@ -52,10 +53,13 @@ def normalize_weights(weights: dict[str, float]) -> dict[str, float]:
     for name, value in checked.items():
         if value < 0:
             raise ValueError(f"重みは負にできません: {name}={value}")
-    total = sum(checked.values())
-    if total <= 0:
+    # 合計が無限大にならないよう、先に最大の重みで割ってから合計する
+    largest = max(checked.values())
+    if largest <= 0:
         raise ValueError("重みの合計が 0 以下です")
-    return {name: value / total for name, value in checked.items()}
+    scaled = {name: value / largest for name, value in checked.items()}
+    total = sum(scaled.values())
+    return {name: value / total for name, value in scaled.items()}
 
 
 # JSON-like comment

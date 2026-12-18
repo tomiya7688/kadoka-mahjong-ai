@@ -18,6 +18,14 @@ def test_normalize_weights_sums_to_one():
     assert result == pytest.approx({"shanten": 0.5, "ukeire": 0.25, "position": 0.25})
 
 
+def test_normalize_weights_handles_overflowing_sum():
+    # 有限な重みの合計がオーバーフローしても、各値は 0.5 に近く、合計は 1 に近い
+    result = normalize_weights({"a": 1e308, "b": 1e308})
+    assert result["a"] == pytest.approx(0.5)
+    assert result["b"] == pytest.approx(0.5)
+    assert sum(result.values()) == pytest.approx(1.0)
+
+
 @pytest.mark.parametrize(
     "weights",
     [
