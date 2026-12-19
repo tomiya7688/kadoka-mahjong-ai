@@ -3,7 +3,7 @@
 ## 要約
 
 - 目的: 打牌の評価として、捨てた後の手牌に残る異なる牌の種類の数（多様さ）を部品にします。
-- 状態: 実装済み（未登録）。部品 `DiversityComponent` は作りましたが、`COMPONENTS` には登録していません。
+- 状態: 実装済み（登録済み）。部品 `DiversityComponent` は `EXTENDED_COMPONENTS`（`src/mahjong/registry.py`）に加えました。既定の `COMPONENTS` は変えていません。
 - 最終確認日: 2026-12-18
 - 親ページ: [AI部品の設計](ai-components.md)
 
