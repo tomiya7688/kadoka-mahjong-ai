@@ -1,6 +1,6 @@
 """降りの安全度（現物）に基づく評価の部品（SafetyComponent）のテスト。
 
-設計: 設計書なし（麻雀の現物の考え方を、降りの安全度の点数として試す部品）
+設計: docs/features/ai-method-safety.md
 """
 
 from dataclasses import replace

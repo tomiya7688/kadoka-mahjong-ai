@@ -1,4 +1,4 @@
-"""駒価値と手牌の多様性の部品を、名前で引けるように登録する場所。
+"""駒価値、手牌の多様性、降りの安全度の部品を、名前で引けるように登録する場所。
 
 設計: docs/features/ai-components.md
 components.py は method_* を import できない（method_* が components の WIN_SCORE と action_key を import しているため、循環 import になる）。
@@ -12,15 +12,15 @@ from mahjong.method_safety import SafetyComponent
 
 # JSON-like comment
 # {
-#   "責務": { "EXTENDED_COMPONENTS": "既定の部品に、駒価値（material）と手牌の多様性（diversity）を加えた登録（部品の名前 → 部品）" },
+#   "責務": { "EXTENDED_COMPONENTS": "既定の部品に、駒価値（material）、手牌の多様性（diversity）、降りの安全度（safety）を加えた登録（部品の名前 → 部品）" },
 #   "処理": [
 #     "既定の部品（COMPONENTS）の内容を先に入れる",
-#     "material と diversity を加える"
+#     "material、diversity、safety を加える"
 #   ],
-#   "フィールド": { "EXTENDED_COMPONENTS": "部品の名前から部品への辞書。combine に渡せば、重みで両方の部品を使える" },
+#   "フィールド": { "EXTENDED_COMPONENTS": "部品の名前から部品への辞書。combine に渡せば、重みで拡張の部品を使える" },
 #   "補足": [
 #     "COMPONENTS 自体は変えない（make_policy の既定の動きを保つため）",
-#     "この登録を使うのは、重みに material や diversity を指定する場合だけ"
+#     "この登録を使うのは、重みに material、diversity、safety のいずれかを指定する場合だけ"
 #   ]
 # }
 EXTENDED_COMPONENTS: dict[str, Component] = {
