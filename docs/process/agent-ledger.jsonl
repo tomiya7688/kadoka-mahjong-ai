@@ -18,3 +18,7 @@
 {"date": "2026-12-16", "type": "implementer", "model": "haiku", "task": "九種九牌の行動の実装", "outcome": "ok", "reason": "起動。結果は確認後に記録"}
 {"date": "2026-12-16", "type": "implementer", "model": "haiku", "task": "状態ビューの合法手をエンジンと一致させる", "outcome": "ok", "reason": "起動。結果は確認後に記録"}
 {"date": "2026-12-16", "type": "implementer", "model": "haiku", "task": "途中流局（四家立直・四風連打）の実装", "outcome": "ok", "reason": "起動。結果は確認後に記録"}
+{"date": "2026-12-19", "type": "implementer", "model": "haiku", "task": "並列単位（register）の実装", "outcome": "ok", "reason": "並列起動。結果は確認後に記録"}
+{"date": "2026-12-19", "type": "implementer", "model": "haiku", "task": "並列単位（minimax）の実装", "outcome": "ok", "reason": "並列起動。結果は確認後に記録"}
+{"date": "2026-12-19", "type": "implementer", "model": "haiku", "task": "並列単位（runs）の実装", "outcome": "ok", "reason": "並列起動。結果は確認後に記録"}
+{"date": "2026-12-19", "type": "implementer", "model": "haiku", "task": "並列単位（gaps）の実装", "outcome": "ok", "reason": "並列起動。結果は確認後に記録"}
