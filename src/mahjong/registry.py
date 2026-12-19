@@ -8,6 +8,7 @@ components.py は method_* を import できない（method_* が components の
 from mahjong.components import COMPONENTS, Component
 from mahjong.method_diversity import DiversityComponent
 from mahjong.method_material import MaterialComponent
+from mahjong.method_safety import SafetyComponent
 
 # JSON-like comment
 # {
@@ -26,4 +27,5 @@ EXTENDED_COMPONENTS: dict[str, Component] = {
     **COMPONENTS,
     "material": MaterialComponent(),
     "diversity": DiversityComponent(),
+    "safety": SafetyComponent(),
 }
