@@ -3,7 +3,7 @@
 ## 要約
 
 - 目的: 牌の種類ごとの駒価値（役牌・ドラ・幺九牌・中張牌の区別）から、打牌の点数を求める評価の部品を用意する。
-- 状態: 実装済み（未登録）。`MaterialComponent` は `src/mahjong/method_material.py` にあり、`COMPONENTS` への登録は別の作業で行う。
+- 状態: 実装済み（登録済み）。`MaterialComponent` は `src/mahjong/method_material.py` にあり、登録用の一覧 `EXTENDED_COMPONENTS`（`src/mahjong/registry.py`）に加えた。既定の `COMPONENTS` は変えていない。
 - 最終確認日: 2026-12-18
 - 親ページ: [AI部品の設計](ai-components.md)
 
