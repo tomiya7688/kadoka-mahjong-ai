@@ -11,6 +11,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from mahjong.rule_presets import DEFAULT_PRESET as LEAGUE_DEFAULT_RULES
 from mahjong_app.league import (
     AiEntry,
     MatchRecord,
@@ -255,6 +256,7 @@ def _cmd_summary(args: argparse.Namespace) -> int:
 #   "責務": { "build_parser": "league サブコマンドの引数の解析器（register・run・summary）を作る" },
 #   "処理": [
 #     "register、run、summary の下位コマンドを登録する",
+#     "--rules は省略可。省略時は雀魂の段位戦（mahjongsoul_dan）。明示した名前は従来どおり検査する",
 #     "run の --mode は roundrobin・random・specified に限る"
 #   ],
 #   "引数": {},
@@ -268,7 +270,7 @@ def build_parser() -> argparse.ArgumentParser:
     register.add_argument("--registry", metavar="FILE", required=True, help="台帳の JSON Lines")
     register.add_argument("--name", required=True, help="リーグ内で一意な名前")
     register.add_argument("--spec", required=True, help="読み込みの指定（ファイルのパス:関数名）")
-    register.add_argument("--rules", required=True, help="ルールのプリセット名")
+    register.add_argument("--rules", default=LEAGUE_DEFAULT_RULES, help=f"ルールのプリセット名（省略時は {LEAGUE_DEFAULT_RULES}）")
     register.add_argument("--version", type=int, default=1, help="版の番号（既定は 1）")
 
     run = sub.add_parser("run", help="対戦を回して記録する")
@@ -276,7 +278,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--store", metavar="FILE", required=True, help="記録の JSON Lines（追記する）")
     run.add_argument("--mode", choices=["roundrobin", "random", "specified"], required=True)
     run.add_argument("--seed", type=int, default=0, help="リーグのシード")
-    run.add_argument("--rules", required=True, help="ルールのプリセット名")
+    run.add_argument("--rules", default=LEAGUE_DEFAULT_RULES, help=f"ルールのプリセット名（省略時は {LEAGUE_DEFAULT_RULES}）")
     run.add_argument("--count", type=int, default=10, help="random の対戦の数")
     run.add_argument("--games-per-combo", type=int, default=1, help="specified の組ごとの対戦の数")
     run.add_argument("--combo", action="append", metavar="A,B,C,D", help="specified の4人の組（複数回指定可）")

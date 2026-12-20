@@ -35,8 +35,10 @@ def test_default_is_ranked_preset():
     assert DEFAULT_RULES == preset("jantama_ranked") == RuleSet(red_fives=True, open_tanyao=True)
 
 
-def test_presets_are_the_three_named_ones():
-    assert set(PRESETS) == {"jantama_ranked", "standard_riichi", "open_no_red"}
+def test_presets_are_the_named_ones():
+    # mahjongsoul_dan は学習リーグの既定名（rule_presets と同じ名前）で、jantama_ranked と同値
+    assert set(PRESETS) == {"jantama_ranked", "mahjongsoul_dan", "standard_riichi", "open_no_red"}
+    assert preset("mahjongsoul_dan") == preset("jantama_ranked")
 
 
 def test_unknown_preset_name_is_rejected():

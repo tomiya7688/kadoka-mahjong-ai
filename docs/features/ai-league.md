@@ -70,8 +70,8 @@
 
 `python -m mahjong_app league` の下に、次の3つの操作を置きます。
 
-- `register`: AI を台帳に登録します。`--registry FILE --name NAME --spec SPEC --rules PRESET [--version N]`。台帳は JSON Lines に追記します。名前は台帳で一意です。
-- `run`: 対戦を回します。`--registry FILE --store FILE --mode {roundrobin,random,specified} --seed N --rules PRESET [--count N] [--games-per-combo K] [--combo A,B,C,D ...] [--timeout SEC]`。
+- `register`: AI を台帳に登録します。`--registry FILE --name NAME --spec SPEC [--rules PRESET] [--version N]`。台帳は JSON Lines に追記します。名前は台帳で一意です。
+- `run`: 対戦を回します。`--registry FILE --store FILE --mode {roundrobin,random,specified} --seed N [--rules PRESET] [--count N] [--games-per-combo K] [--combo A,B,C,D ...] [--timeout SEC]`。
   - `roundrobin`: 全ての組を、座席の並びを回転させて回します（`schedule_round_robin`）。
   - `random`: `--count` 組を、シードから選びます（`schedule_random`）。
   - `specified`: `--combo` で書いた組を、`--games-per-combo` 回ずつ回します（`schedule_specified`）。

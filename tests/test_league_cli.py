@@ -353,3 +353,42 @@ def test_run_with_other_seed_records_on_same_store(tmp_path, capsys):
     indexes = [record.match.index for record in _read_records(store)]
     assert len(indexes) == 48
     assert len(set(indexes)) == 48
+
+
+# JSON-like comment
+# {
+#   "責務": { "test_rules_default_to_mahjongsoul_dan": "--rules を省略すると雀魂の段位戦（mahjongsoul_dan）になり、台帳と記録に残ることを確かめる" },
+#   "引数": { "tmp_path": "一時のフォルダ" },
+#   "処理": [
+#     "register と run を --rules なしで実行する",
+#     "台帳の rules と、記録の対戦のルールを調べる"
+#   ],
+#   "戻り値": [],
+#   "期待": "解析結果も台帳も記録も mahjongsoul_dan"
+# }
+def test_rules_default_to_mahjongsoul_dan(tmp_path):
+    registry_path = tmp_path / "registry.jsonl"
+    store = tmp_path / "store.jsonl"
+    for name in ["a", "b", "c", "d"]:
+        assert main_league(["register", "--registry", str(registry_path), "--name", name, "--spec", f"{name}.py:decide"]) == 0
+    rows = [json.loads(line) for line in registry_path.read_text(encoding="utf-8").splitlines()]
+    assert {row["rules"] for row in rows} == {"mahjongsoul_dan"}
+    argv = ["run", "--registry", str(registry_path), "--store", str(store), "--mode", "random", "--count", "1"]
+    assert build_parser().parse_args(argv).rules == "mahjongsoul_dan"
+    assert _run_cli(argv) == 0
+    assert {record.match.rules for record in _read_records(store)} == {"mahjongsoul_dan"}
+
+
+# JSON-like comment
+# {
+#   "責務": { "test_unknown_rules_raise_value_error": "明示した知らないルール名は、既定へ戻らず ValueError になることを確かめる" },
+#   "引数": {},
+#   "処理": ["build_matches に知らない名前を渡す"],
+#   "戻り値": [],
+#   "期待": "ValueError"
+# }
+def test_unknown_rules_raise_value_error():
+    from mahjong_app.league import build_matches
+
+    with pytest.raises(ValueError):
+        build_matches([("a", "b", "c", "d")], league_seed=0, rules="存在しない")
