@@ -9,7 +9,9 @@
 import argparse
 import json
 import math
+import os
 import sys
+import tempfile
 from typing import Callable, IO
 
 from mahjong.components import combine
@@ -27,13 +29,16 @@ WEIGHTS_FORMAT = 1
 #   "処理": [
 #     "部品名が EXTENDED_COMPONENTS に無ければ ValueError にする",
 #     "値が数値（bool は除く）でなければ ValueError にする",
+#     "値を float にする（float 変換で溢れる巨大な整数は ValueError にする）",
 #     "値が有限（math.isfinite）でなければ ValueError にする",
-#     "値が負なら ValueError にする"
+#     "値が負なら ValueError にする",
+#     "空の辞書、または合計が 0 以下（全部 0 を含む）なら ValueError にする"
 #   ],
 #   "引数": { "weights": "部品の名前から重みへの辞書" },
 #   "戻り値": { "weights": "部品の名前から、float にした重みへの新しい辞書" },
-#   "エラー": { "ValueError": "未知の部品名、数値でない値、有限でない値、負の値のいずれかの場合" },
-#   "副作用": "なし（入力の辞書を変更しない）"
+#   "エラー": { "ValueError": "未知の部品名、数値でない値、溢れる値、有限でない値、負の値、空や合計 0 の重みのいずれかの場合" },
+#   "副作用": "なし（入力の辞書を変更しない）",
+#   "補足": ["read_weights と write_weights の受理条件を揃えるため、両方がこの関数を使う"]
 # }
 def _check_weights(weights: dict) -> dict[str, float]:
     checked: dict[str, float] = {}
@@ -43,11 +48,19 @@ def _check_weights(weights: dict) -> dict[str, float]:
         # JSON の true は数値として扱わない（Python では int の一種になるため）
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError(f"重みは数値でなければなりません: {name}={value!r}")
-        if not math.isfinite(value):
+        # 10**309 のような巨大な整数は float にできないため、ここで ValueError にする
+        try:
+            number = float(value)
+        except OverflowError as error:
+            raise ValueError(f"重みが大きすぎます: {name}={value}") from error
+        if not math.isfinite(number):
             raise ValueError(f"重みは有限な値でなければなりません: {name}={value}")
-        if value < 0:
+        if number < 0:
             raise ValueError(f"重みは負にできません: {name}={value}")
-        checked[name] = float(value)
+        checked[name] = number
+    # 空や全部 0 の重みは、make_weighted_policy（normalize_weights）が正規化できないため受け付けない
+    if not checked or sum(checked.values()) <= 0:
+        raise ValueError("重みは 1 つ以上の正の値を含まなければなりません")
     return checked
 
 
@@ -62,7 +75,7 @@ def _check_weights(weights: dict) -> dict[str, float]:
 #   "引数": { "path": "重みファイルのパス" },
 #   "戻り値": { "weights": "部品の名前から重みへの辞書（float）" },
 #   "エラー": {
-#     "ValueError": "形式が違う、format が 1 でない、部品名が未知、重みが数値でない・有限でない・負のいずれかの場合（JSON として読めない場合は json.JSONDecodeError、これも ValueError の一種）"
+#     "ValueError": "形式が違う、format が 1 でない、部品名が未知、重みが数値でない・溢れる・有限でない・負のいずれか、空または合計 0 の場合（JSON として読めない場合は json.JSONDecodeError、これも ValueError の一種）"
 #   },
 #   "副作用": "ファイルを読む"
 # }
@@ -86,23 +99,41 @@ def read_weights(path: str) -> dict[str, float]:
 # {
 #   "責務": { "write_weights": "部品の重みを、重みファイル（JSON）として書く" },
 #   "処理": [
-#     "_check_weights で検査してから、{\"format\": 1, \"weights\": 重み} の形で書く",
-#     "検査に通らない重みは書かない"
+#     "_check_weights で検査してから、{\"format\": 1, \"weights\": 重み} の形の文字列にする",
+#     "同じディレクトリに一時ファイルを作って書き、os.replace で目的のパスへ置き換える（書き込み途中で旧ファイルを壊さない）",
+#     "置き換えに失敗したら一時ファイルを消し、例外をそのまま伝える",
+#     "検査に通らない重みは書かない（一時ファイルも作らない）"
 #   ],
 #   "引数": {
 #     "path": "書き出す先のパス",
 #     "weights": "部品の名前から重みへの辞書"
 #   },
 #   "エラー": { "ValueError": "_check_weights の検査に通らない場合（ファイルは書かない）" },
-#   "副作用": "ファイルを書く（既存のファイルは上書きする）"
+#   "副作用": "一時ファイルを経由して、パスのファイルを上書きする（既存の内容は置き換えが成功するまで残る）",
+#   "補足": ["一時ファイルは mkstemp で作るため、権限は 0600 になる"]
 # }
 def write_weights(path: str, weights: dict) -> None:
     checked = _check_weights(weights)
-    text = json.dumps(
-        {"format": WEIGHTS_FORMAT, "weights": checked}, ensure_ascii=False, indent=2
+    text = (
+        json.dumps({"format": WEIGHTS_FORMAT, "weights": checked}, ensure_ascii=False, indent=2)
+        + "\n"
     )
-    with open(path, "w", encoding="utf-8") as stream:
-        stream.write(text + "\n")
+    # 置き換えを同じファイルシステム内で行うため、一時ファイルは目的のファイルと同じディレクトリに作る
+    directory = os.path.dirname(os.path.abspath(path))
+    fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".weights-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(tmp_path, path)
+    except BaseException:
+        # 置き換えられなかった一時ファイルは残さない（消せなくても元の例外を優先する）
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
 
 
 # JSON-like comment
@@ -158,7 +189,7 @@ def _view_from_dict(data: dict) -> StateView:
 #   "エラー": { "ValueError": "正規化できない重み（空、全部 0 など）の場合" },
 #   "補足": [
 #     "make_policy は既定の部品（COMPONENTS）しか受け付けないため、material・diversity・safety を使えるように combine を直接使う",
-#     "既定の部品だけの重みなら、make_policy と同じ行動になる"
+#     "make_policy と同じになるのは、非空の合法手に対して同じ正規化済み重みを make_policy に渡した場合（既定の部品だけの重みに限る）"
 #   ]
 # }
 def make_weighted_policy(weights: dict[str, float]) -> Callable[[StateView], dict]:

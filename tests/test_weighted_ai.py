@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from mahjong import weighted_ai
 from mahjong.reference import draw, start_round
 from mahjong.state_view import build_view
 from mahjong.weighted_ai import make_weighted_policy, read_weights, serve, write_weights
@@ -117,6 +118,39 @@ def test_write_weights_rejects_invalid_values(tmp_path):
     assert not path.exists()
 
 
+@pytest.mark.parametrize("weights", [{}, {"shanten": 0.0}, {"shanten": 0, "safety": 0.0}])
+def test_write_weights_rejects_empty_or_all_zero(tmp_path, weights):
+    # 空や全部 0 の重みは read_weights と同じく拒否し、ファイルも作らない
+    path = tmp_path / "weights.json"
+    with pytest.raises(ValueError):
+        write_weights(str(path), weights)
+    assert not path.exists()
+
+
+def test_write_weights_rejects_huge_integer(tmp_path):
+    # float にできない巨大な整数は、OverflowError ではなく ValueError にし、ファイルも作らない
+    path = tmp_path / "weights.json"
+    with pytest.raises(ValueError):
+        write_weights(str(path), {"shanten": 10**309})
+    assert not path.exists()
+
+
+def test_write_weights_keeps_old_file_when_replace_fails(tmp_path, monkeypatch):
+    # 一時ファイルの置き換えが失敗しても、既存の内容は残り、一時ファイルも残らない
+    path = tmp_path / "weights.json"
+    write_weights(str(path), {"shanten": 1.0})
+    old_text = path.read_text(encoding="utf-8")
+
+    def broken_replace(src, dst):
+        raise OSError("置き換えに失敗（テスト用）")
+
+    monkeypatch.setattr(weighted_ai.os, "replace", broken_replace)
+    with pytest.raises(OSError):
+        write_weights(str(path), {"safety": 0.5})
+    assert path.read_text(encoding="utf-8") == old_text
+    assert sorted(item.name for item in tmp_path.iterdir()) == ["weights.json"]
+
+
 @pytest.mark.parametrize(
     "body",
     [
@@ -129,6 +163,9 @@ def test_write_weights_rejects_invalid_values(tmp_path):
         '{"format": 1, "weights": {"shanten": -0.5}}',
         '{"format": 1, "weights": {"shanten": NaN}}',
         '{"format": 1, "weights": {"shanten": Infinity}}',
+        '{"format": 1, "weights": {"shanten": ' + "1" + "0" * 309 + "}}",
+        '{"format": 1, "weights": {}}',
+        '{"format": 1, "weights": {"shanten": 0}}',
         '{"format": 1, "weights": []}',
         '["not", "a", "dict"]',
     ],

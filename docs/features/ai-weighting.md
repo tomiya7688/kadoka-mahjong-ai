@@ -59,7 +59,7 @@ S(a) = Σ_{p: w_p ≠ 0} w_p × s_p(a)     （s_p(a) が無い行動は 0）
 ## 検証の規則
 
 - 正規化後の重みの合計は 1 です。
-- 空、負、合計 0、有限でない値は `ValueError` です。
+- 空、負、合計 0、有限でない値は `ValueError` です。重みファイルの読み書き（`read_weights` と `write_weights`）でも、空・全部 0・float にできない巨大な整数は `ValueError` です。
 - 重み 0 の部品は、その部品にしか無い行動を結果に入れません。
 - 欠けた行動は 0 として足します。
 - 入力の辞書（重み、部品の点数）は変更しません。
@@ -82,4 +82,8 @@ python3 -m pytest -q tests/test_weighting.py
 
 重みを正規化した結果を、1 つの AI パッケージとして動かせます。起動は `python3 -m mahjong.weighted_ai --weights PATH` です。重みファイルは `{"format": 1, "weights": {部品名: 重み}}` の形式で、部品名は `EXTENDED_COMPONENTS` の名前だけを使えます。標準入力の 1 行の JSON（状態ビュー）を読み、標準出力に 1 行の JSON（行動）を書きます。入出力は既存の外部 AI と同じです。
 
-補足: `make_policy` は既定の部品しか受け付けないため、拡張の部品を使う場合は `weighted_ai` の内部で `combine` を直接呼びます。既定の部品だけの重みなら、行動は `make_policy` と同じです。
+補足: `make_policy` は既定の部品しか受け付けないため、拡張の部品を使う場合は `weighted_ai` の内部で `combine` を直接呼びます。行動が `make_policy` と同じになるのは、既定の部品だけの重みを、非空の合法手に対して同じ正規化済み重みで `make_policy` に渡した場合です。
+
+重みの受理条件は `read_weights` と `write_weights` で同じです。空の辞書、全部 0 の重み、`10**309` のように float にできない巨大な整数は、どちらも `ValueError` にします。`write_weights` は同じディレクトリの一時ファイルに書いてから `os.replace` で置き換えるため、書き込みの途中で失敗しても既存の重みファイルは壊れません。
+
+制限: `ukeire`（受け入れ枚数）の重みは、対局経路では効きません。対局経路の `round_runner` は `build_view` を `ukeire=False` で呼ぶため、`ukeire` の点数は入らず、全打牌が 0 点になります。`ukeire` の重みを使う場合は、この経路を変えるまで効果がないことに注意してください（コードは変更していません）。
