@@ -4,6 +4,7 @@
 拒否は permissionDecision "deny" の JSON を返す。通す時と例外・不正な入力は、何も出力せず終了コード0。
 """
 
+import importlib.util
 import json
 import os
 import re
@@ -162,12 +163,38 @@ def find_definition(name, cwd):
 
 
 # {
-#   "責務": {"check_agent": "規則2(サブエージェントのモデル指定)を判定する"},
-#   "処理": ["model 指定、fork、プラグインの型は通す", "汎用の型は拒否する", "定義ファイルがあって model が無ければ拒否する"],
+#   "責務": {"check_agent": "規則2(サブエージェントのモデル指定)と規則3(sonnet/opus の割合)を判定する"},
+#   "処理": ["使うモデルを model か subagent_type の名前から決める", "sonnet / opus なら台帳を読み、割合の目標を超えるなら拒否する", "model 指定、fork、プラグインの型は通す", "汎用の型は拒否する", "定義ファイルがあって model が無ければ拒否する"],
 #   "引数": {"data": "フックの入力全体", "tool_input": "ツールの入力"},
 #   "戻り値": {"reason": "拒否する場合は理由、通す場合は None"}
 # }
 def check_agent(data, tool_input):
+    # 使うモデルを決める: model 指定（完全な ID も可）、無ければ subagent_type の名前から、小文字の部分一致で短い名前に直す
+    source = str(tool_input.get("model") or tool_input.get("subagent_type") or "").lower()
+    model = None
+    if "sonnet" in source:
+        model = "sonnet"
+    elif "opus" in source:
+        model = "opus"
+    # sonnet / opus の起動だけ台帳で割合を確かめる（haiku は従来どおり通す）。判定には短い名前を渡す
+    if model is not None:
+        task = str(tool_input.get("description") or "無名")
+        try:
+            # 台帳の集計と判定は scripts/agent_usage.py に任せる（このファイルから見て ../../scripts）
+            hook_dir = os.path.dirname(os.path.abspath(__file__))
+            usage_path = os.path.join(hook_dir, "..", "..", "scripts", "agent_usage.py")
+            spec = importlib.util.spec_from_file_location("agent_usage", usage_path)
+            usage = importlib.util.module_from_spec(spec)
+            # dataclass が型注釈を解決できるように、読み込む前に登録する
+            sys.modules[spec.name] = usage
+            spec.loader.exec_module(usage)
+            records = usage.load_ledger(usage.DEFAULT_LEDGER)
+            result = usage.decide_gate(records, model, task)
+        except Exception as exc:  # noqa: BLE001 安全側に倒すため、例外の種類を問わず拒否する
+            # 台帳の確認に失敗したら、安全側に倒して拒否する
+            return f"[delegate_impl] 台帳の確認に失敗したため、{model} の起動を止めます: {exc}"
+        if not result.allowed:
+            return f"[delegate_impl] {result.reason}"
     if tool_input.get("model"):
         return None
     name = tool_input.get("subagent_type")
