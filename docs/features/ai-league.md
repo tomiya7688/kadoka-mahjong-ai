@@ -75,7 +75,7 @@
   - `roundrobin`: 全ての組を、座席の並びを回転させて回します（`schedule_round_robin`）。
   - `random`: `--count` 組を、シードから選びます（`schedule_random`）。
   - `specified`: `--combo` で書いた組を、`--games-per-combo` 回ずつ回します（`schedule_specified`）。
-  - 対戦は `build_matches` で作り、`make_play` を `run_league` に渡します。結果は `--store` に追記します。同じシード・座席・ルールの対戦が記録済みなら回しません。新しい対戦の番号は、既存の記録の最大番号の続きにします（`--start-index` で明示できます）。
+  - 対戦は `build_matches` で作り、`make_play` を `run_league` に渡します。結果は `--store` に追記します。同じシード・座席・ルールの対戦が記録済みなら回しません。ルールは同値の別名（`mahjongsoul_dan` と `jantama_ranked`）を正規名（`jantama_ranked`）にそろえてから比べるため、別名どうしも同じ対戦として扱います。新しい対戦の番号は、既存の記録の最大番号の続きにします（`--start-index` で明示できます）。
 - `summary`: 記録を読み、AI ごとの集計（平均順位、平均点、1位率、対戦数）を表示します。`--store FILE`。壊れた行（途中で切れた UTF-8 を含む）は読み飛ばします。
 
 各操作の終了コードは、正常を 0、入力の誤り（台帳にない名前、不正なルール、座席の重複）を 2 とします。`--help` は操作の一覧を表示して 0 で終わります。

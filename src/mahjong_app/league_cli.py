@@ -159,14 +159,40 @@ def _next_start_index(store: Path) -> int:
 
 # JSON-like comment
 # {
+#   "責務": { "_RULE_CANONICAL_NAMES": "同値のルールの別名を、重複判定で使う正規名へ対応させる明示の表" },
+#   "処理": ["別名（キー）から正規名（値）を引く。PRESETS の値の一致では求めない"],
+#   "補足": [
+#     "mahjongsoul_dan は jantama_ranked と同値（src/mahjong/rules.py の PRESETS）",
+#     "新しい別名を増やすときは、この表に1行足す"
+#   ]
+# }
+_RULE_CANONICAL_NAMES: dict[str, str] = {"mahjongsoul_dan": "jantama_ranked"}
+
+
+# JSON-like comment
+# {
+#   "責務": { "_canonical_rules": "ルール名を、重複判定で使う正規名にする" },
+#   "処理": ["_RULE_CANONICAL_NAMES に別名があれば正規名を返し、無ければ名前をそのまま返す"],
+#   "引数": { "name": "ルールのプリセット名" },
+#   "戻り値": { "canonical": "正規名（対応表に無ければ name そのもの）" }
+# }
+def _canonical_rules(name: str) -> str:
+    return _RULE_CANONICAL_NAMES.get(name, name)
+
+
+# JSON-like comment
+# {
 #   "責務": { "_content_key": "対戦の内容（シード・座席の組・ルール）を、重複判定用のキーにする" },
-#   "処理": ["シード、座席の名前の列、ルールの組を返す"],
+#   "処理": ["シード、座席の名前の列、正規名にしたルールの組を返す"],
 #   "引数": { "match": "対戦の入力（MatchSpec）" },
-#   "戻り値": { "key": "(seed, seats, rules) の組" },
-#   "補足": ["番号は含めない。番号が変わっても同じ内容なら同じキーになるようにするため"]
+#   "戻り値": { "key": "(seed, seats, 正規名のrules) の組" },
+#   "補足": [
+#     "番号は含めない。番号が変わっても同じ内容なら同じキーになるようにするため",
+#     "ルールは _canonical_rules で正規名にする。同値の別名（mahjongsoul_dan など）を同じ内容と判定するため"
+#   ]
 # }
 def _content_key(match: MatchSpec) -> tuple:
-    return (match.seed, match.seats, match.rules)
+    return (match.seed, match.seats, _canonical_rules(match.rules))
 
 
 # JSON-like comment

@@ -392,3 +392,30 @@ def test_unknown_rules_raise_value_error():
 
     with pytest.raises(ValueError):
         build_matches([("a", "b", "c", "d")], league_seed=0, rules="存在しない")
+
+
+# JSON-like comment
+# {
+#   "責務": { "test_rule_alias_counts_as_same_content": "jantama_ranked で記録済みの対戦に、同値の別名 mahjongsoul_dan で同じシード・座席を指定すると、重複として回さないことを確かめる" },
+#   "引数": { "tmp_path": "一時のフォルダ", "capsys": "標準出力を読む器具" },
+#   "処理": [
+#     "4人を登録し、specified の1組を --seed 0 で jantama_ranked として1回回す",
+#     "同じ座席・同じシードで、ルールだけ mahjongsoul_dan にして run する"
+#   ],
+#   "戻り値": [],
+#   "期待": "2回目は「記録した対戦: 0 件」で、記録の内容は変わらない"
+# }
+def test_rule_alias_counts_as_same_content(tmp_path, capsys):
+    registry_path = tmp_path / "registry.jsonl"
+    store = tmp_path / "store.jsonl"
+    _register_all(registry_path, ["a", "b", "c", "d"])
+    base = [
+        "run", "--registry", str(registry_path), "--store", str(store),
+        "--mode", "specified", "--combo", "a,b,c,d", "--games-per-combo", "1", "--seed", "0",
+    ]
+    assert _run_cli(base + ["--rules", "jantama_ranked"]) == 0
+    assert "記録した対戦: 1 件" in capsys.readouterr().out
+    first = store.read_text(encoding="utf-8")
+    assert _run_cli(base + ["--rules", "mahjongsoul_dan"]) == 0
+    assert "記録した対戦: 0 件" in capsys.readouterr().out
+    assert store.read_text(encoding="utf-8") == first

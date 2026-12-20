@@ -28,3 +28,4 @@
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "ペア（対子）の評価部品", "outcome": "ok", "reason": "並列起動"}
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "ルールプリセット（雀魂段位戦を既定、天鳳段位戦を別）のデータ", "outcome": "ok", "reason": "起動。結果は確認後に記録"}
 {"date": "2026-12-20", "type": "implementer-sonnet", "model": "sonnet", "task": "学習リーグの既定ルールを雀魂の段位戦プリセットに接続（mahjong.rules と mahjong.rule_presets の名前の統一）", "outcome": "ok", "reason": "設計判断を含むため sonnet。結果は確認後に記録"}
+{"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "同値の別名（jantama_ranked と mahjongsoul_dan）を重複判定で同じ名前に正規化", "outcome": "ok", "reason": "PR #92 の CodeRabbit 指摘への対応。結果は確認後に記録"}
