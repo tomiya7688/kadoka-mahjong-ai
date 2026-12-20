@@ -77,3 +77,9 @@ python3 -m pytest -q tests/test_weighting.py
 ```
 
 テストは、正規化の合計、空・負・0・有限でない値の `ValueError`、重み付きの足し合わせ、重み 0 の除外、欠けた行動の扱い、入力を変更しないこと、を確かめます。
+
+## 重み付き AI パッケージ
+
+重みを正規化した結果を、1 つの AI パッケージとして動かせます。起動は `python3 -m mahjong.weighted_ai --weights PATH` です。重みファイルは `{"format": 1, "weights": {部品名: 重み}}` の形式で、部品名は `EXTENDED_COMPONENTS` の名前だけを使えます。標準入力の 1 行の JSON（状態ビュー）を読み、標準出力に 1 行の JSON（行動）を書きます。入出力は既存の外部 AI と同じです。
+
+補足: `make_policy` は既定の部品しか受け付けないため、拡張の部品を使う場合は `weighted_ai` の内部で `combine` を直接呼びます。既定の部品だけの重みなら、行動は `make_policy` と同じです。
