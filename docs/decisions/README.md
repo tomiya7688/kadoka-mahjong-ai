@@ -37,3 +37,4 @@
 - ファイル名は `NNNN-短い題名.md`（連番）。
 - 各ADRは、状況・決定・却下した案と理由・結果・関連文書を書く。
 - [ADR-0023: 途中流局・符の端数・数え役満・役の一覧](0023-abortive-draws-and-scoring-details.md)
+- [ADR-0024: 評価部品の既定の組み込みと、探索部品の入力](0024-component-defaults-and-search-inputs.md)
