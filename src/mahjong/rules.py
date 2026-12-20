@@ -35,6 +35,8 @@ class RuleSet:
 # 代表的なプリセット。出典と状態は docs/features/rule-presets.md の表を正とする
 PRESETS: dict[str, RuleSet] = {
     "jantama_ranked": RuleSet(red_fives=True, open_tanyao=True),
+    # rule_presets.DEFAULT_PRESET と同じ名前。学習リーグが対局へ渡すエンジン側の設定（jantama_ranked と同値）
+    "mahjongsoul_dan": RuleSet(red_fives=True, open_tanyao=True),
     "standard_riichi": RuleSet(red_fives=False, open_tanyao=False),
     "open_no_red": RuleSet(red_fives=False, open_tanyao=True),
 }
