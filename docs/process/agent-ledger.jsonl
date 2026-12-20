@@ -23,3 +23,7 @@
 {"date": "2026-12-19", "type": "implementer", "model": "haiku", "task": "並列単位（runs）の実装", "outcome": "ok", "reason": "並列起動。結果は確認後に記録"}
 {"date": "2026-12-19", "type": "implementer", "model": "haiku", "task": "並列単位（gaps）の実装", "outcome": "ok", "reason": "並列起動。結果は確認後に記録"}
 {"date": "2026-12-19", "type": "implementer", "model": "haiku", "task": "降りの安全度の部品（SafetyComponent）", "outcome": "ok", "reason": "起動。結果は確認後に記録"}
+{"date": "2026-12-20", "type": "implementer-sonnet", "model": "sonnet", "task": "重み学習器（リーグ結果から重みを探索）", "outcome": "ok", "reason": "並列起動。判断を含む単位"}
+{"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "重み付きAIパッケージ（stdin/stdout）", "outcome": "ok", "reason": "並列起動"}
+{"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "ペア（対子）の評価部品", "outcome": "ok", "reason": "並列起動"}
+{"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "ルールプリセット（雀魂段位戦を既定、天鳳段位戦を別）のデータ", "outcome": "ok", "reason": "起動。結果は確認後に記録"}
