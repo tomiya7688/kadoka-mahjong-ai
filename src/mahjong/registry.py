@@ -6,6 +6,7 @@ components.py は method_* を import できない（method_* が components の
 """
 
 from mahjong.components import COMPONENTS, Component
+from mahjong.method_connect import ConnectComponent
 from mahjong.method_diversity import DiversityComponent
 from mahjong.method_material import MaterialComponent
 from mahjong.method_pairs import PairsComponent
@@ -30,4 +31,5 @@ EXTENDED_COMPONENTS: dict[str, Component] = {
     "diversity": DiversityComponent(),
     "safety": SafetyComponent(),
     "pairs": PairsComponent(),
+    "connect": ConnectComponent(),
 }
