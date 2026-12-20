@@ -10,6 +10,8 @@
 - sonnet: 5 回
 - opus: 0 回（利用者が指示した場合だけ）
 
+sonnet と opus の起動は、起動の前に `gate` を通すこと。この確認は、フック（`.claude/hooks/delegate_impl.py`）が Agent の前処理で強制し、割合を超える起動は拒否される。
+
 haiku が多い分には問題ありません。sonnet や opus が目標を超えた場合は、親が調整します。
 
 ## 記録
