@@ -27,3 +27,4 @@
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "重み付きAIパッケージ（stdin/stdout）", "outcome": "ok", "reason": "並列起動"}
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "ペア（対子）の評価部品", "outcome": "ok", "reason": "並列起動"}
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "ルールプリセット（雀魂段位戦を既定、天鳳段位戦を別）のデータ", "outcome": "ok", "reason": "起動。結果は確認後に記録"}
+{"date": "2026-12-20", "type": "implementer-sonnet", "model": "sonnet", "task": "学習ループの駆動（リーグの結果から重みを進化させ、重みファイルを書く最小の経路）", "outcome": "ok", "reason": "設計判断を含むため sonnet。結果は確認後に記録"}
