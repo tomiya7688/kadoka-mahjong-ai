@@ -27,6 +27,7 @@
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "重み付きAIパッケージ（stdin/stdout）", "outcome": "ok", "reason": "並列起動"}
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "ペア（対子）の評価部品", "outcome": "ok", "reason": "並列起動"}
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "ルールプリセット（雀魂段位戦を既定、天鳳段位戦を別）のデータ", "outcome": "ok", "reason": "起動。結果は確認後に記録"}
+{"date": "2026-12-20", "type": "implementer-sonnet", "model": "sonnet", "task": "学習ループの駆動（リーグの結果から重みを進化させ、重みファイルを書く最小の経路）", "outcome": "ok", "reason": "設計判断を含むため sonnet。結果は確認後に記録"}
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "対局記録から AI ごとの平均順位を出す純粋関数（学習の適応度の材料）", "outcome": "ok", "reason": "既定（haiku）。依頼を小さく分けた1関数"}
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "候補の重みごとの AI 名を作る純粋関数（並列の単位、独立）", "outcome": "ok", "reason": "並列の単位。既定（haiku）"}
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "使用割合の強制（sonnet/opus の起動を gate で拒否するフック）", "outcome": "ok", "reason": "フックの実装は haiku。結果は確認後に記録"}
