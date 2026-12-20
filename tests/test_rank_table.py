@@ -36,20 +36,22 @@ def test_header_is_first_line_when_records_exist():
     table = format_rank_table({"A": 1.0})
 
     lines = table.split("\n")
-    assert lines[0] == "順位  名前  平均"
+    assert lines[0] == "名前  平均"
     assert len(lines) == 2
 
 
 def test_no_header_for_empty_input():
     table = format_rank_table({})
 
-    assert "順位  名前  平均" not in table
+    assert "名前  平均" not in table
     assert "\n" not in table
 
 
 def test_input_dict_is_not_modified():
     averages = {"B": 2.0, "A": 1.0}
+    order_before = list(averages.items())
 
     format_rank_table(averages)
 
     assert averages == {"B": 2.0, "A": 1.0}
+    assert list(averages.items()) == order_before

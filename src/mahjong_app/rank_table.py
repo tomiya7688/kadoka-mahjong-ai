@@ -11,7 +11,7 @@
 #   "処理": [
 #     "辞書が空なら『（記録がありません）』の1行を返す",
 #     "平均順位の小さい順、同点は名前の昇順に並べる",
-#     "先頭行にヘッダ『順位  名前  平均』を置き、続けて1件1行『名前  平均（小数2桁）』を並べる",
+#     "先頭行にヘッダ『名前  平均』を置き、続けて1件1行『名前  平均（小数2桁）』を並べる",
 #     "行は改行で連結し、末尾に改行は付けない"
 #   ],
 #   "引数": { "averages": "AI の名前から平均順位（float、1が1位）への辞書" },
@@ -30,7 +30,7 @@ def format_rank_table(averages: dict[str, float]) -> str:
     ordered = sorted(averages.items(), key=lambda item: (item[1], item[0]))
 
     # ヘッダの後に、名前と平均（小数2桁）の行を1件ずつ並べる
-    lines = ["順位  名前  平均"]
+    lines = ["名前  平均"]
     for name, average in ordered:
         lines.append(f"{name}  {average:.2f}")
     return "\n".join(lines)
