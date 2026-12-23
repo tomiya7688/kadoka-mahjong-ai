@@ -32,6 +32,9 @@ fi
 echo "== 設計書のリンク検査 =="
 python3 scripts/check_docs.py
 
+echo "== 並列の目安の検査 =="
+python3 scripts/check_parallel_rule.py
+
 echo "== markdownlint =="
 npx --yes markdownlint-cli2@0.13.0 "docs/**/*.md" "README.md" "CONTRIBUTING.md"
 
