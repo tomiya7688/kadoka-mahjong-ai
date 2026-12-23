@@ -1,0 +1,122 @@
+"""学習の世代ループ（候補を作る → 対局 → 平均順位 → 部品の成績 → 1世代進める）を回す関数を置く。
+
+対局の実行は注入された league_runner に任せ、この module は対局を直接行わない。
+候補の AI 名は対局記録の AI 名と一致させる（平均順位の対応づけに使うため）。
+設計: docs/features/ai-league-training.md（駆動の入口）
+"""
+
+import random
+from typing import Callable, Sequence
+
+from mahjong.learning_drive import step_generation
+from mahjong_app.candidates import make_candidates
+from mahjong_app.credit import learn_credits
+from mahjong_app.league import MatchRecord
+from mahjong_app.rank_average import average_ranks
+
+# 1世代あたりの候補の件数（依頼の既定値）
+CANDIDATE_COUNT = 8
+
+# 成績の回帰に使うリッジの係数（learn_credits の既定値と同じ）
+RIDGE = 1.0
+
+
+# JSON-like comment
+# {
+#   "責務": { "_check_league_runner": "league_runner が呼び出せることを確かめる" },
+#   "処理": ["callable でなければ ValueError にする"],
+#   "引数": { "league_runner": "注入された対局の実行関数" },
+#   "エラー": { "ValueError": "league_runner が呼び出せない場合" },
+#   "副作用": "なし"
+# }
+def _check_league_runner(league_runner: object) -> None:
+    if not callable(league_runner):
+        raise ValueError(f"league_runner は呼び出せる必要があります: {league_runner!r}")
+
+
+# JSON-like comment
+# {
+#   "責務": { "_check_records": "league_runner の戻り値が、MatchRecord の列であることを確かめる" },
+#   "処理": [
+#     "戻り値が list か tuple でなければ ValueError にする（文字列や辞書などを黙って通さない）",
+#     "各要素が MatchRecord でなければ、位置つきの ValueError にする"
+#   ],
+#   "引数": { "records": "league_runner の戻り値" },
+#   "戻り値": { "records": "検査を通った MatchRecord の list" },
+#   "エラー": { "ValueError": "列でない、または要素が MatchRecord でない場合" },
+#   "副作用": "なし"
+# }
+def _check_records(records: object) -> list[MatchRecord]:
+    if not isinstance(records, (list, tuple)):
+        raise ValueError(
+            f"league_runner の戻り値は対局記録の列である必要があります: {type(records).__name__}"
+        )
+    for index, record in enumerate(records):
+        if not isinstance(record, MatchRecord):
+            raise ValueError(
+                f"league_runner の戻り値の {index} 番目が MatchRecord ではありません: {record!r}"
+            )
+    return list(records)
+
+
+# JSON-like comment
+# {
+#   "責務": { "train_generations": "世代ごとに候補を作り、対局・回帰・1世代の更新を行って、各世代の重みを返す" },
+#   "処理": [
+#     "generations が 1 以上の整数（bool を除く）か、start_weights が空でない辞書か、league_runner が呼び出せるかを確かめる",
+#     "乱数生成器を seed で1つ作り、全世代で使い回す（seed が同じなら結果は同じ）",
+#     "各世代 g について、現在の重みから make_candidates で CANDIDATE_COUNT 件の候補を作る",
+#     "候補の重みを league_runner に渡して対局記録を得て、_check_records で形を検査する",
+#     "average_ranks で AI 名ごとの平均順位を求め、learn_credits で部品ごとの成績（高いほど良い）を作る",
+#     "step_generation で現在の重みを1世代進め、その重みを結果の列に積む",
+#     "現在の重みを次の世代の入力にする"
+#   ],
+#   "引数": {
+#     "start_weights": "開始の重み（部品名から重み）。空でないこと",
+#     "generations": "進める世代数（1 以上）",
+#     "league_runner": "候補の重みの一覧 [(候補名, 重み の辞書), ...] を受け取り、対局記録（MatchRecord）の列を返す関数",
+#     "seed": "乱数の種（整数）"
+#   },
+#   "戻り値": { "weights_per_generation": "各世代の重み（正規化済み）の列。長さ generations。start_weights は含めない" },
+#   "エラー": {
+#     "ValueError": "generations が 1 未満・整数でない、start_weights が空、league_runner が呼べない、league_runner の戻り値の形が不正、または learn_credits・step_generation が入力を拒否した場合"
+#   },
+#   "副作用": "league_runner を世代ごとに1回呼ぶ（対局の実行は league_runner の中で行う）",
+#   "補足": [
+#     "候補の AI 名は make_candidates の命名（genNNN-cNNN）で、league_runner の記録と一致させる",
+#     "league_runner が一部の候補の記録を返さないと learn_credits が名前の不一致で ValueError にする（黙って補完しない）"
+#   ]
+# }
+def train_generations(
+    start_weights: dict[str, float],
+    generations: int,
+    league_runner: Callable[[list[tuple[str, dict[str, float]]]], Sequence[MatchRecord]],
+    seed: int,
+) -> list[dict[str, float]]:
+    # 引数の検査（乱数を使う前に失敗させる）
+    if isinstance(generations, bool) or not isinstance(generations, int):
+        raise ValueError(f"generations は整数である必要があります: {generations!r}")
+    if generations < 1:
+        raise ValueError(f"generations は 1 以上である必要があります: {generations}")
+    if not isinstance(start_weights, dict) or not start_weights:
+        raise ValueError("start_weights は空でない辞書である必要があります")
+    _check_league_runner(league_runner)
+
+    names = sorted(start_weights)
+    rng = random.Random(seed)
+    current = dict(start_weights)
+    history: list[dict[str, float]] = []
+    for generation in range(generations):
+        # 候補を作り、名前から重みへの辞書にする
+        candidates = make_candidates(generation, CANDIDATE_COUNT, names, rng)
+        candidate_weights = dict(candidates)
+
+        # 対局を league_runner に任せ、記録の形を検査する
+        records = _check_records(league_runner(candidates))
+
+        # 平均順位から部品の成績を作り、現在の重みを1世代進める
+        ranks = average_ranks(records)
+        scores = learn_credits(candidate_weights, ranks, ridge=RIDGE)
+        current = step_generation(current, scores, seed=seed + generation)
+        history.append(dict(current))
+    return history
