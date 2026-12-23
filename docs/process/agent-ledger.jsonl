@@ -42,3 +42,10 @@
 {"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "RulePreset から RuleSet への変換", "outcome": "ok", "reason": "8件目（学習リーグと対局の規則の接続）の最初の単位。結果は完了後に確認"}
 {"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 uno 評価部品", "outcome": "ok", "reason": "並列の単位。結果は完了後に確認"}
 {"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 chess 評価部品", "outcome": "ok", "reason": "並列の単位。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p9-wire（CIに依存しない単位）", "outcome": "ok", "reason": "CI 停滞中も進める単位。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p9-names（CIに依存しない単位）", "outcome": "ok", "reason": "CI 停滞中も進める単位。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p9-rule（8件並列の枠）", "outcome": "ok", "reason": "8件並列の枠。CI待ちは停止理由にしない。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p9-backlog（8件並列の枠）", "outcome": "ok", "reason": "8件並列の枠。CI待ちは停止理由にしない。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p9-league-doc（8件並列の枠）", "outcome": "ok", "reason": "8件並列の枠。CI待ちは停止理由にしない。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p9-minimax（8件並列の枠）", "outcome": "ok", "reason": "8件並列の枠。CI待ちは停止理由にしない。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p9-adr26（8件並列の枠）", "outcome": "ok", "reason": "8件並列の枠。CI待ちは停止理由にしない。結果は完了後に確認"}
