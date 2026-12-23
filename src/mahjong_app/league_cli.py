@@ -7,6 +7,7 @@
 
 import argparse
 import json
+import math
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -136,6 +137,67 @@ def _cmd_register(args: argparse.Namespace) -> int:
     path = Path(args.registry)
     registry = load_registry(path)
     registry.add(AiEntry(args.name, args.version, args.spec, args.rules), store_path=path)
+    return 0
+
+
+# JSON-like comment
+# {
+#   "責務": { "_read_candidate_file": "候補ファイル（候補名 → 部品の重み の JSON）を読み、形式を検査して辞書にする" },
+#   "処理": [
+#     "ファイルを UTF-8 の JSON として読む（読めない・JSON の誤りは ValueError にまとめる）",
+#     "トップレベルは候補名から重みの辞書への対応（JSON オブジェクト）であることを確かめる",
+#     "候補名は空でない文字列、各候補の重みは空でない辞書で、値は有限の数（bool を除く int と float）であることを確かめる"
+#   ],
+#   "引数": { "path": "候補ファイルのパス" },
+#   "戻り値": { "candidates": "候補名から部品の重みの辞書への対応" },
+#   "エラー": { "ValueError": "読めない、JSON の誤り、形式の誤り（オブジェクトでない、名前が空、重みが数でない、重みが空）" },
+#   "補足": ["JSON の NaN や無限大は有限の数ではないため拒否する"]
+# }
+def _read_candidate_file(path: Path) -> dict[str, dict[str, float]]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:  # UnicodeDecodeError と JSONDecodeError は ValueError の子
+        raise ValueError(f"候補ファイルを読めません: {path}: {error}") from error
+    if not isinstance(data, dict):
+        raise ValueError("候補ファイルは 候補名 → 重みの辞書 の JSON オブジェクトにしてください")
+    candidates: dict[str, dict[str, float]] = {}
+    for name, weights in data.items():
+        if not name:
+            raise ValueError("候補名が空です")
+        if not isinstance(weights, dict) or not weights:
+            raise ValueError(f"候補 {name!r} の重みは空でない辞書にしてください")
+        for part, value in weights.items():
+            # bool は int の部分型なので、先に拒否する
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError(f"候補 {name!r} の部品 {part!r} の重みは有限の数にしてください: {value!r}")
+        candidates[name] = dict(weights)
+    return candidates
+
+
+# JSON-like comment
+# {
+#   "責務": { "_cmd_register_candidates": "候補ファイルの候補を、候補ごとの AI として台帳にまとめて登録する" },
+#   "処理": [
+#     "台帳を読み、_read_candidate_file で候補の辞書を作る",
+#     "候補名のどれかが既に台帳にあれば、何も登録せずに ValueError にする（途中まで登録しない）",
+#     "候補ごとに、読み込みの指定の雛形の {name} を候補名に置き換えて AiEntry を作り、Registry.add で登録する"
+#   ],
+#   "引数": { "args": "register-candidates の引数（registry, candidates, spec_template, rules, version）" },
+#   "戻り値": { "status": "終了コード（0 は正常）" },
+#   "エラー": { "ValueError": "候補ファイルの形式の誤り、名前の重複、知らないルール（呼び出し元が終了コード 2 にする）" },
+#   "副作用": { "台帳ファイル": "候補の数だけ追記する（エラーのときは追記しない）" }
+# }
+def _cmd_register_candidates(args: argparse.Namespace) -> int:
+    path = Path(args.registry)
+    registry = load_registry(path)
+    candidates = _read_candidate_file(Path(args.candidates))
+    # 1件でも重複があれば、1件も登録せずに失敗する
+    duplicated = [name for name in candidates if name in registry.entries]
+    if duplicated:
+        raise ValueError(f"AI の名前が重複しています: {duplicated!r}")
+    for name in candidates:
+        spec = args.spec_template.replace("{name}", name)
+        registry.add(AiEntry(name, args.version, spec, args.rules), store_path=path)
     return 0
 
 
@@ -279,9 +341,9 @@ def _cmd_summary(args: argparse.Namespace) -> int:
 
 # JSON-like comment
 # {
-#   "責務": { "build_parser": "league サブコマンドの引数の解析器（register・run・summary）を作る" },
+#   "責務": { "build_parser": "league サブコマンドの引数の解析器（register・register-candidates・run・summary）を作る" },
 #   "処理": [
-#     "register、run、summary の下位コマンドを登録する",
+#     "register、register-candidates、run、summary の下位コマンドを登録する",
 #     "--rules は省略可。省略時は雀魂の段位戦（mahjongsoul_dan）。明示した名前は従来どおり検査する",
 #     "run の --mode は roundrobin・random・specified に限る"
 #   ],
@@ -298,6 +360,15 @@ def build_parser() -> argparse.ArgumentParser:
     register.add_argument("--spec", required=True, help="読み込みの指定（ファイルのパス:関数名）")
     register.add_argument("--rules", default=LEAGUE_DEFAULT_RULES, help=f"ルールのプリセット名（省略時は {LEAGUE_DEFAULT_RULES}）")
     register.add_argument("--version", type=int, default=1, help="版の番号（既定は 1）")
+
+    register_candidates = sub.add_parser("register-candidates", help="候補の AI を台帳にまとめて登録する")
+    register_candidates.add_argument("--registry", metavar="FILE", required=True, help="台帳の JSON Lines")
+    register_candidates.add_argument("--candidates", metavar="FILE", required=True, help="候補ファイル（候補名 → 部品の重み の JSON）")
+    register_candidates.add_argument(
+        "--spec-template", required=True, help="読み込みの指定の雛形（{name} を候補名に置き換える。例: candidates/{name}.py:decide）"
+    )
+    register_candidates.add_argument("--rules", default=LEAGUE_DEFAULT_RULES, help=f"ルールのプリセット名（省略時は {LEAGUE_DEFAULT_RULES}）")
+    register_candidates.add_argument("--version", type=int, default=1, help="版の番号（既定は 1）")
 
     run = sub.add_parser("run", help="対戦を回して記録する")
     run.add_argument("--registry", metavar="FILE", required=True, help="台帳の JSON Lines")
@@ -318,7 +389,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 # JSON-like comment
 # {
-#   "責務": { "_dispatch": "解析した引数の操作（register・run・summary）を実行する" },
+#   "責務": { "_dispatch": "解析した引数の操作（register・register-candidates・run・summary）を実行する" },
 #   "処理": ["action に応じて _cmd_* を呼ぶ"],
 #   "引数": {
 #     "args": "解析済みの引数",
@@ -329,6 +400,8 @@ def build_parser() -> argparse.ArgumentParser:
 def _dispatch(args: argparse.Namespace, play_factory: Callable[[Registry], Callable]) -> int:
     if args.action == "register":
         return _cmd_register(args)
+    if args.action == "register-candidates":
+        return _cmd_register_candidates(args)
     if args.action == "run":
         return _cmd_run(args, play_factory)
     return _cmd_summary(args)
