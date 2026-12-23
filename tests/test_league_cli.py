@@ -396,11 +396,11 @@ def test_unknown_rules_raise_value_error():
 
 # JSON-like comment
 # {
-#   "責務": { "test_rule_alias_counts_as_same_content": "mahjongsoul_dan で記録済みの対戦に、同値の別名 mahjongsoul_dan で同じシード・座席を指定すると、重複として回さないことを確かめる" },
+#   "責務": { "test_rule_alias_counts_as_same_content": "mahjongsoul_dan（別名）で記録済みの対戦に、同値の正規名 jantama_ranked で同じシード・座席を指定すると、対応表で同じ内容と扱われ重複として回さないことを確かめる" },
 #   "引数": { "tmp_path": "一時のフォルダ", "capsys": "標準出力を読む器具" },
 #   "処理": [
 #     "4人を登録し、specified の1組を --seed 0 で mahjongsoul_dan として1回回す",
-#     "同じ座席・同じシードで、ルールだけ mahjongsoul_dan にして run する"
+#     "同じ座席・同じシードで、ルールだけ別名ではない正規名 jantama_ranked にして run する（対応表 _RULE_CANONICAL_NAMES で同じ内容になる）"
 #   ],
 #   "戻り値": [],
 #   "期待": "2回目は「記録した対戦: 0 件」で、記録の内容は変わらない"
@@ -416,6 +416,6 @@ def test_rule_alias_counts_as_same_content(tmp_path, capsys):
     assert _run_cli(base + ["--rules", "mahjongsoul_dan"]) == 0
     assert "記録した対戦: 1 件" in capsys.readouterr().out
     first = store.read_text(encoding="utf-8")
-    assert _run_cli(base + ["--rules", "mahjongsoul_dan"]) == 0
+    assert _run_cli(base + ["--rules", "jantama_ranked"]) == 0
     assert "記録した対戦: 0 件" in capsys.readouterr().out
     assert store.read_text(encoding="utf-8") == first
