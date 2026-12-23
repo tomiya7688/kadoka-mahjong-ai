@@ -57,3 +57,4 @@
 {"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p12 単位 3", "outcome": "ok", "reason": "8件並列の枠（残り独立単位が少ないため下回る理由: 他は未マージ PR の結果待ち）"}
 {"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p12 単位 4", "outcome": "ok", "reason": "8件並列の枠（残り独立単位が少ないため下回る理由: 他は未マージ PR の結果待ち）"}
 {"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p12 単位 5", "outcome": "ok", "reason": "8件並列の枠（残り独立単位が少ないため下回る理由: 他は未マージ PR の結果待ち）"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p14-adopt（採用判定）", "outcome": "ok", "reason": "次の単位（将棋の参考から）。1単位のみ: 残りの独立単位が無いため"}
