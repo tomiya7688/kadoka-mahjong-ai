@@ -39,3 +39,6 @@
 {"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "PR123 競合解消（smooth）", "outcome": "ok", "reason": "競合・指摘の機械的修正。結果は完了後に確認"}
 {"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "PR124 競合解消（connect）", "outcome": "ok", "reason": "競合・指摘の機械的修正。結果は完了後に確認"}
 {"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "PR120 CodeRabbit 指摘の修正", "outcome": "ok", "reason": "競合・指摘の機械的修正。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "RulePreset から RuleSet への変換", "outcome": "ok", "reason": "8件目（学習リーグと対局の規則の接続）の最初の単位。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 uno 評価部品", "outcome": "ok", "reason": "並列の単位。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 chess 評価部品", "outcome": "ok", "reason": "並列の単位。結果は完了後に確認"}
