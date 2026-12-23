@@ -103,3 +103,20 @@
 
 - 実装とテスト: `src/mahjong/rules.py`、`src/mahjong/wall.py`（赤い5）、`src/mahjong/scoring.py` と `src/mahjong/open_hand.py`（喰いタン）、`src/mahjong/reference.py` と `src/mahjong/fast.py`（両経路への受け渡し）。テストは `tests/test_rules.py`
 - 関連機能・ADR: [対局エンジン](game-engine.md)、[採用ルール](rules.md)、[ADR-0007](../decisions/0007-jantama-ranked-rules.md)、[ADR-0012](../decisions/0012-rule-presets.md)
+
+## エンジンへの変換
+
+- 目的: 学習リーグのルールのプリセット（`src/mahjong/rule_presets.py` の `RulePreset`）を、対局エンジンのルールの設定（`src/mahjong/rules.py` の `RuleSet`）へ変換する。
+- 入口: `rule_presets.to_rule_set(name)`。`name` は `PRESETS` の鍵（例: `mahjongsoul_dan`、`tenhou_dan`）。戻り値は `RuleSet`。
+- 知らない名前は `ValueError` にする（黙って既定へ戻さない）。
+- 対応する項目:
+
+| RulePreset | RuleSet | 変換の規則 |
+| --- | --- | --- |
+| `red_dora` | `red_fives` | 0 なら偽、3 なら真。それ以外は `ValueError`（エンジンの赤い5は3枚固定） |
+| `kuitan` | `open_tanyao` | 真なら真。`None`（卓ごとに選ぶ）なら `RuleSet` の既定値（真） |
+
+- 対応しない項目（変換せず、変換結果の値には影響しない）: `start_points`、`return_points`、`required_points`、`uma`、`atozuke`、`kuikae`、`tobi`、`abortive_draws`、`double_ron`。`RuleSet` に対応する項目が無いため。
+- `RuleSet` の `ippatsu` と `double_riichi` は、`RulePreset` に項目が無いので既定値（真）を使う。
+- 循環: `rules.py` は `rule_presets.py` を import しないため、`rule_presets.py` から `rules.py` を import しても循環しない。
+- 検証: `tests/test_rule_preset_to_rule_set.py`（既知の名前、不明な名前、同じ名前の同値性、`mahjongsoul_dan` の一致）。
