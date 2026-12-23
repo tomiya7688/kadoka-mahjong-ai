@@ -59,8 +59,8 @@ def test_league_play_returns_one_ok_record(tmp_path):
     ai_file.write_text("from mahjong.sample_ai import pick_min_shanten\n", encoding="utf-8")
     registry = Registry()
     for name in ("a", "b", "c", "d"):
-        registry.add(AiEntry(name=name, version=1, spec=f"{ai_file}:pick_min_shanten", rules="jantama_ranked"))
-    match = MatchSpec(index=0, seed=11, seats=("a", "b", "c", "d"), rules="jantama_ranked")
+        registry.add(AiEntry(name=name, version=1, spec=f"{ai_file}:pick_min_shanten", rules="mahjongsoul_dan"))
+    match = MatchSpec(index=0, seed=11, seats=("a", "b", "c", "d"), rules="mahjongsoul_dan")
 
     records = run_league([match], make_play(registry), versions={"a": 1, "b": 1, "c": 1, "d": 1})
 
