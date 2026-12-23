@@ -36,3 +36,6 @@
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "並列: 五目並べ由来の評価部品", "outcome": "ok", "reason": "並列の単位。結果は完了後に確認"}
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "並列: オセロ由来の評価部品", "outcome": "ok", "reason": "並列の単位。結果は完了後に確認"}
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "並列: テトリス由来の評価部品", "outcome": "ok", "reason": "並列の単位。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "PR123 競合解消（smooth）", "outcome": "ok", "reason": "競合・指摘の機械的修正。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "PR124 競合解消（connect）", "outcome": "ok", "reason": "競合・指摘の機械的修正。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "PR120 CodeRabbit 指摘の修正", "outcome": "ok", "reason": "競合・指摘の機械的修正。結果は完了後に確認"}
