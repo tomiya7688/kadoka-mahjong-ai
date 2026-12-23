@@ -26,12 +26,13 @@ from mahjong_app.rank_average import average_ranks
 #   "処理": [
 #     "ファイルを UTF-8 で開き、空行は飛ばす",
 #     "各行を json.loads し、ranks が null でなければ長さ 4 の整数の列であることを確かめる（違えば行番号つきの ValueError）",
+#     "ranks が null でなければ、seats が列で ranks と件数が一致することを確かめる（一致しなければ行番号つきの ValueError。黙って捨てない）",
 #     "record_from_json で MatchRecord にする",
 #     "読めない行は飛ばさず、行番号つきの ValueError にする（学習の入力の欠落を隠さないため）"
 #   ],
 #   "引数": { "path": "対局記録（JSON Lines）のパス" },
 #   "戻り値": { "records": "ファイルの順の MatchRecord の列" },
-#   "エラー": { "ValueError": "JSON として読めない行、必要な項目が無い・型が違う行、または ranks が長さ 4 の整数の列でない行" },
+#   "エラー": { "ValueError": "JSON として読めない行、必要な項目が無い・型が違う行、ranks が長さ 4 の整数の列でない行、または seats と ranks の件数が一致しない行" },
 #   "副作用": "ファイルを読む",
 #   "補足": [
 #     "ranks が null の記録（失敗した対局）は正当な入力なので、そのまま通す（average_ranks が無視する）",
@@ -55,6 +56,14 @@ def _read_match_records(path: str) -> list[MatchRecord]:
                 raise ValueError(
                     f"対局記録の {number} 行目の ranks は長さ 4 の整数の列（または null）である必要があります: {ranks!r}"
                 )
+            if ranks is not None:
+                # 件数が違う行は、順位を対応づけられないので黙って捨てず ValueError にする
+                seats = row.get("seats")
+                if not isinstance(seats, list) or len(seats) != len(ranks):
+                    raise ValueError(
+                        f"対局記録の {number} 行目の seats と ranks の件数が一致しません: "
+                        f"seats={seats!r}, ranks={ranks!r}"
+                    )
             try:
                 records.append(record_from_json(row))
             except (KeyError, TypeError) as error:

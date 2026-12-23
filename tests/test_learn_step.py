@@ -326,3 +326,23 @@ def test_huge_weight_integer_raises_value_error(tmp_path):
     )
     with pytest.raises(ValueError, match="大きすぎ"):
         read_candidates(str(path))
+
+
+# JSON-like comment
+# {
+#   "責務": { "test_seats_ranks_length_mismatch_raises": "seats と ranks の件数が一致しない行は、黙って捨てず行番号つきの ValueError になることを確かめる" },
+#   "処理": [
+#     "seats が 3 件、ranks が 4 件の行を書く",
+#     "_read_match_records が ValueError にし、文言に行番号が入ることを確かめる",
+#     "seats が 4 件、ranks が 4 件の行は通ることも確かめる"
+#   ],
+#   "引数": { "tmp_path": "pytest の一時ディレクトリ" }
+# }
+def test_seats_ranks_length_mismatch_raises(tmp_path):
+    path = tmp_path / "mismatch.jsonl"
+    _write_records(path, [_row(0, ("a", "b", "c"), (1, 2, 3, 4))])
+    with pytest.raises(ValueError, match="1 行目"):
+        _read_match_records(str(path))
+    ok = tmp_path / "ok.jsonl"
+    _write_records(ok, [_row(0, ("a", "b", "c", "d"), (1, 2, 3, 4))])
+    assert len(_read_match_records(str(ok))) == 1

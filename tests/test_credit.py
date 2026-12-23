@@ -149,3 +149,40 @@ def test_tiny_ridge_is_accepted():
     credits = learn_credits(candidates, ranks, ridge=1e-13)
     assert set(credits) == {"a", "b", "c"}
     assert all(abs(value) < float("inf") for value in credits.values())
+
+
+# JSON-like comment
+# {
+#   "責務": { "test_non_number_ridge_raises": "ridge が文字列・bool・None なら、TypeError ではなく ValueError になることを確かめる" },
+#   "処理": ["ridge に \"1\"、True、None を渡し、いずれも ValueError になることを確かめる"]
+# }
+def test_non_number_ridge_raises():
+    candidates, ranks = _synthetic()
+    for ridge in ("1", True, None):
+        with pytest.raises(ValueError):
+            learn_credits(candidates, ranks, ridge=ridge)
+
+
+# JSON-like comment
+# {
+#   "責務": { "test_non_number_weight_raises": "候補の重みが文字列・None・bool なら、TypeError ではなく ValueError になることを確かめる" },
+#   "処理": ["重みに \"x\"、None、True を 1 つずつ入れ、いずれも ValueError になることを確かめる"]
+# }
+def test_non_number_weight_raises():
+    candidates, ranks = _synthetic()
+    for bad in ("x", None, True):
+        broken = dict(candidates)
+        broken["c000"] = {"a": bad, "b": 1.0}
+        with pytest.raises(ValueError):
+            learn_credits(broken, ranks)
+
+
+# JSON-like comment
+# {
+#   "責務": { "test_non_number_rank_raises": "平均順位が文字列なら、TypeError ではなく ValueError になることを確かめる" }
+# }
+def test_non_number_rank_raises():
+    candidates, ranks = _synthetic()
+    ranks["c000"] = "1"
+    with pytest.raises(ValueError):
+        learn_credits(candidates, ranks)

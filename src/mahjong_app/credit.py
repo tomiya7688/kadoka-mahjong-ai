@@ -15,6 +15,7 @@ import math
 # {
 #   "責務": { "_normalize_candidate": "候補の部品の重みを、合計 1 に正規化した新しい辞書にする" },
 #   "処理": [
+#     "重みが数値（bool を除く）でなければ ValueError にする（TypeError にしない）",
 #     "重みが有限で負でないことを確かめ、違えば ValueError にする",
 #     "合計が 0 以下なら ValueError にする（候補の重みが空、または全部 0）",
 #     "合計が inf になる場合（各値は有限でも和があふれる）は、最大値で各重みを割ってスケールを揃えてから合計し直す",
@@ -25,7 +26,7 @@ import math
 #     "weights": "部品名から重みへの辞書"
 #   },
 #   "戻り値": { "normalized": "部品名から正規化した重みへの辞書（合計 1）" },
-#   "エラー": { "ValueError": "重みが有限でない、負、または合計が 0 以下の場合" },
+#   "エラー": { "ValueError": "重みが数値でない（bool を含む）、有限でない、負、または合計が 0 以下の場合" },
 #   "副作用": "なし（入力の辞書を変更しない）",
 #   "補足": [
 #     "スケールを揃えても比率は変わらないため、同じ比率の重みは同じ正規化結果になる",
@@ -34,6 +35,10 @@ import math
 # }
 def _normalize_candidate(name: str, weights: dict[str, float]) -> dict[str, float]:
     for part, value in weights.items():
+        if not _is_number(value):
+            raise ValueError(
+                f"候補 {name} の部品 {part} の重みは数値である必要があります: {value!r}"
+            )
         if not math.isfinite(value) or value < 0:
             raise ValueError(
                 f"候補 {name} の部品 {part} の重みが有限で非負ではありません: {value}"
@@ -48,6 +53,17 @@ def _normalize_candidate(name: str, weights: dict[str, float]) -> dict[str, floa
     if total <= 0:
         raise ValueError(f"候補 {name} の重みの合計が 0 以下です（空、または全部 0）")
     return {part: value / total for part, value in scaled.items()}
+
+
+# JSON-like comment
+# {
+#   "責務": { "_is_number": "値が数値（int または float、bool を除く）かを判定する" },
+#   "引数": { "value": "判定する値" },
+#   "戻り値": { "ok": "int または float で、bool でなければ True" },
+#   "補足": ["文字列・None・bool は数値として扱わない（TypeError ではなく ValueError にするため）"]
+# }
+def _is_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 # 枢軸の絶対値がこの値未満なら、行列が特異として ValueError にする（極小だけを判定する）
@@ -98,7 +114,7 @@ def _solve(matrix: list[list[float]], rhs: list[float]) -> list[float]:
 # {
 #   "責務": { "learn_credits": "候補ごとの平均順位を、候補の部品の重みで説明するリッジ回帰を解き、部品ごとの成績を作る" },
 #   "処理": [
-#     "候補が空なら ValueError にする。ridge が 0 以下または有限でなければ ValueError にする",
+#     "候補が空なら ValueError にする。ridge が数値（bool を除く）でない、0 以下、または有限でなければ ValueError にする",
 #     "候補名の集合と平均順位の名前の集合が一致しなければ、件数を含めて ValueError にする",
 #     "各候補の重みを合計 1 に正規化し、行 = 候補、列 = 部品名（ソート順の全集合）の行列 X を作る（候補に無い部品は 0）",
 #     "目的変数 y = 平均順位。X の列と y を平均で中心化する",
@@ -112,12 +128,12 @@ def _solve(matrix: list[list[float]], rhs: list[float]) -> list[float]:
 #   },
 #   "戻り値": { "credits": "部品名から成績（float、高いほど良い）への辞書" },
 #   "エラー": {
-#     "ValueError": "候補が空、候補名の集合が一致しない（件数を含む）、ridge が 0 以下または有限でない、重みが不正、または連立方程式の枢軸が極小で解けない場合"
+#     "ValueError": "候補が空、候補名の集合が一致しない（件数を含む）、ridge が数値でない・0 以下・有限でない、平均順位が数値でない・有限でない、重みが不正、または連立方程式の枢軸が極小で解けない場合"
 #   },
 #   "副作用": "なし（入力の辞書を変更しない）",
 #   "補足": [
 #     "係数は中心化の後に解くため、全部品に同じ値を足しても順位は変わらない（符号反転後の差だけが意味を持つ）",
-#     "ridge は X の列が共線でも解けるようにするための正則化である",
+#     "各候補の重みの和は 1 なので、中心化後の各行（候補）は部品の値の和が 0 になり、列どうしが一次従属である。よって XᵀX は必ず特異で、ridge は常に必要である",
 #     "ridge が小さくても（例: 1e-13）特異として拒否せず、解けるかどうかは枢軸の大きさだけで判定する"
 #   ]
 # }
@@ -128,7 +144,7 @@ def learn_credits(
 ) -> dict[str, float]:
     if not candidate_weights:
         raise ValueError("候補が空です")
-    if not math.isfinite(ridge) or ridge <= 0:
+    if not _is_number(ridge) or not math.isfinite(ridge) or ridge <= 0:
         raise ValueError(f"ridge は 0 より大きい有限値である必要があります: {ridge!r}")
     if set(candidate_weights) != set(average_ranks):
         raise ValueError(
@@ -138,6 +154,8 @@ def learn_credits(
             f"平均順位のみ={sorted(set(average_ranks) - set(candidate_weights))}"
         )
     for name, rank in average_ranks.items():
+        if not _is_number(rank):
+            raise ValueError(f"平均順位は数値である必要があります: {name}={rank!r}")
         if not math.isfinite(rank):
             raise ValueError(f"平均順位が有限ではありません: {name}={rank!r}")
 
