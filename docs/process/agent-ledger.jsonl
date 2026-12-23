@@ -52,3 +52,8 @@
 {"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p10-spec（候補の仕様から方策を作る）", "outcome": "ok", "reason": "次の単位。8件を下回る理由: 未着手の独立単位が残り2件のため"}
 {"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p10-minimax（期待値探索の部品）", "outcome": "ok", "reason": "次の単位。ADR-0026 の決定に従う"}
 {"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p11-train（世代を回す学習ループ）", "outcome": "ok", "reason": "次の単位。既存の部品の組み合わせ。基点は #142 のブランチ"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p12 単位 1", "outcome": "ok", "reason": "8件並列の枠（残り独立単位が少ないため下回る理由: 他は未マージ PR の結果待ち）"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p12 単位 2", "outcome": "ok", "reason": "8件並列の枠（残り独立単位が少ないため下回る理由: 他は未マージ PR の結果待ち）"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p12 単位 3", "outcome": "ok", "reason": "8件並列の枠（残り独立単位が少ないため下回る理由: 他は未マージ PR の結果待ち）"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p12 単位 4", "outcome": "ok", "reason": "8件並列の枠（残り独立単位が少ないため下回る理由: 他は未マージ PR の結果待ち）"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p12 単位 5", "outcome": "ok", "reason": "8件並列の枠（残り独立単位が少ないため下回る理由: 他は未マージ PR の結果待ち）"}
