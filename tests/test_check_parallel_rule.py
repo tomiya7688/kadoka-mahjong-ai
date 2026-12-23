@@ -50,3 +50,17 @@ def test_old_four_remaining_is_reported(tmp_path: Path) -> None:
 
     assert problems, "約4件が残っているのに問題が出ない"
     assert any("約4件" in p and "docs/process/work-unit.md" in p for p in problems)
+
+
+def test_missing_ci_wait_rule_is_reported(tmp_path: Path) -> None:
+    """異常系: CLAUDE.md に「CI の実行待ち」の規則が無ければ、その文書名と語句を含む問題として報告される。"""
+    claude = tmp_path / "CLAUDE.md"
+    claude.write_text(GOOD_TEXT, encoding="utf-8")
+    work_unit = tmp_path / "docs" / "process" / "work-unit.md"
+    work_unit.parent.mkdir(parents=True, exist_ok=True)
+    work_unit.write_text(GOOD_TEXT + "CI の実行待ちで止めない。\n", encoding="utf-8")
+
+    problems = check_parallel_rule.check_ci_wait_targets(tmp_path)
+
+    assert any("CLAUDE.md" in p and "CI の実行待ち" in p for p in problems)
+    assert not any("docs/process/work-unit.md" in p for p in problems)
