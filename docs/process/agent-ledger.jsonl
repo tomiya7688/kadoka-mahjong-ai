@@ -49,3 +49,5 @@
 {"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p9-league-doc（8件並列の枠）", "outcome": "ok", "reason": "8件並列の枠。CI待ちは停止理由にしない。結果は完了後に確認"}
 {"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p9-minimax（8件並列の枠）", "outcome": "ok", "reason": "8件並列の枠。CI待ちは停止理由にしない。結果は完了後に確認"}
 {"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p9-adr26（8件並列の枠）", "outcome": "ok", "reason": "8件並列の枠。CI待ちは停止理由にしない。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p10-spec（候補の仕様から方策を作る）", "outcome": "ok", "reason": "次の単位。8件を下回る理由: 未着手の独立単位が残り2件のため"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p10-minimax（期待値探索の部品）", "outcome": "ok", "reason": "次の単位。ADR-0026 の決定に従う"}
