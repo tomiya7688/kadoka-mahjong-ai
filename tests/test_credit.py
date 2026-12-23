@@ -1,10 +1,11 @@
 """mahjong_app.credit（候補の平均順位から部品の成績を回帰で作る）のテスト。"""
 
+import math
 import random
 
 import pytest
 
-from mahjong_app.credit import learn_credits
+from mahjong_app.credit import _normalize_candidate, learn_credits
 
 
 # JSON-like comment
@@ -110,3 +111,41 @@ def test_zero_total_weight_raises():
     candidates["c000"] = {"a": 0.0, "b": 0.0}
     with pytest.raises(ValueError, match="合計"):
         learn_credits(candidates, ranks)
+
+
+# JSON-like comment
+# {
+#   "責務": { "test_overflowing_sum_is_normalized_by_scale": "各値は有限でも和が inf になる重みを、最大値でスケールを揃えて同じ比率に正規化することを確かめる" },
+#   "処理": [
+#     "{material: 1e308, safety: 1e308} は和が inf になるが、1:1 の比率なので {0.5, 0.5} になる",
+#     "{a: 1.7e308, b: 0.85e308} は 2:1 の比率なので、{2/3, 1/3} になる"
+#   ]
+# }
+def test_overflowing_sum_is_normalized_by_scale():
+    equal = _normalize_candidate("x", {"material": 1e308, "safety": 1e308})
+    assert equal == pytest.approx({"material": 0.5, "safety": 0.5})
+    ratio = _normalize_candidate("y", {"a": 1.7e308, "b": 0.85e308})
+    assert ratio == pytest.approx({"a": 2 / 3, "b": 1 / 3})
+    assert all(math.isfinite(value) for value in ratio.values())
+
+
+# JSON-like comment
+# {
+#   "責務": { "test_tiny_ridge_is_accepted": "ridge が 1e-13 のように小さくても、特異と誤判定せず有限の成績を返すことを確かめる" },
+#   "処理": [
+#     "a と b の重みを全候補で同じ値にし、列が共線の行列を作る",
+#     "ridge=1e-13 で learn_credits を呼び、ValueError にならず全部品の成績が有限であることを確かめる"
+#   ]
+# }
+def test_tiny_ridge_is_accepted():
+    rng = random.Random(1)
+    candidates = {}
+    ranks = {}
+    for index in range(10):
+        name = f"c{index:03d}"
+        same = rng.random()
+        candidates[name] = {"a": same, "b": same, "c": rng.random()}
+        ranks[name] = 1.0 + 3.0 * rng.random()
+    credits = learn_credits(candidates, ranks, ridge=1e-13)
+    assert set(credits) == {"a", "b", "c"}
+    assert all(abs(value) < float("inf") for value in credits.values())

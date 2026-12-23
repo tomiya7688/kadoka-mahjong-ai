@@ -17,6 +17,7 @@ import math
 #   "処理": [
 #     "重みが有限で負でないことを確かめ、違えば ValueError にする",
 #     "合計が 0 以下なら ValueError にする（候補の重みが空、または全部 0）",
+#     "合計が inf になる場合（各値は有限でも和があふれる）は、最大値で各重みを割ってスケールを揃えてから合計し直す",
 #     "各重みを合計で割る"
 #   ],
 #   "引数": {
@@ -25,7 +26,11 @@ import math
 #   },
 #   "戻り値": { "normalized": "部品名から正規化した重みへの辞書（合計 1）" },
 #   "エラー": { "ValueError": "重みが有限でない、負、または合計が 0 以下の場合" },
-#   "副作用": "なし（入力の辞書を変更しない）"
+#   "副作用": "なし（入力の辞書を変更しない）",
+#   "補足": [
+#     "スケールを揃えても比率は変わらないため、同じ比率の重みは同じ正規化結果になる",
+#     "例: {material: 1e308, safety: 1e308} は {material: 0.5, safety: 0.5} になる"
+#   ]
 # }
 def _normalize_candidate(name: str, weights: dict[str, float]) -> dict[str, float]:
     for part, value in weights.items():
@@ -33,10 +38,20 @@ def _normalize_candidate(name: str, weights: dict[str, float]) -> dict[str, floa
             raise ValueError(
                 f"候補 {name} の部品 {part} の重みが有限で非負ではありません: {value}"
             )
-    total = sum(weights.values())
+    scaled = dict(weights)
+    total = sum(scaled.values())
+    if math.isinf(total):
+        # 和があふれる時は、最大値で割って全体のスケールを揃えてから合計し直す
+        peak = max(scaled.values())
+        scaled = {part: value / peak for part, value in scaled.items()}
+        total = sum(scaled.values())
     if total <= 0:
         raise ValueError(f"候補 {name} の重みの合計が 0 以下です（空、または全部 0）")
-    return {part: value / total for part, value in weights.items()}
+    return {part: value / total for part, value in scaled.items()}
+
+
+# 枢軸の絶対値がこの値未満なら、行列が特異として ValueError にする（極小だけを判定する）
+_PIVOT_MIN = 1e-300
 
 
 # JSON-like comment
@@ -44,6 +59,7 @@ def _normalize_candidate(name: str, weights: dict[str, float]) -> dict[str, floa
 #   "責務": { "_solve": "正方行列の連立一次方程式を、部分ピボット付きガウス消去で解く" },
 #   "処理": [
 #     "各列で絶対値が最大の行を基準行に選び、上下の行を入れ替える",
+#     "基準行の絶対値が _PIVOT_MIN（1e-300）未満なら、特異として ValueError にする",
 #     "基準行より下の行から、その列を消す",
 #     "最後に後退代入で解を求める"
 #   ],
@@ -52,14 +68,17 @@ def _normalize_candidate(name: str, weights: dict[str, float]) -> dict[str, floa
 #     "rhs": "右辺（長さ n のリスト。書き換えられる）"
 #   },
 #   "戻り値": { "solution": "解（長さ n のリスト）" },
-#   "エラー": { "ValueError": "行列が特異（ピボットがほぼ 0）の場合" },
-#   "副作用": "引数の matrix と rhs を書き換える"
+#   "エラー": { "ValueError": "枢軸が極小（_PIVOT_MIN 未満）で解けない場合" },
+#   "副作用": "引数の matrix と rhs を書き換える",
+#   "補足": [
+#     "小さい ridge（例: 1e-13）で解ける行列を特異として拒否しないため、判定は極小の枢軸だけにする"
+#   ]
 # }
 def _solve(matrix: list[list[float]], rhs: list[float]) -> list[float]:
     size = len(rhs)
     for col in range(size):
         pivot_row = max(range(col, size), key=lambda r: abs(matrix[r][col]))
-        if abs(matrix[pivot_row][col]) < 1e-12:
+        if abs(matrix[pivot_row][col]) < _PIVOT_MIN:
             raise ValueError("回帰の行列が特異です")
         matrix[col], matrix[pivot_row] = matrix[pivot_row], matrix[col]
         rhs[col], rhs[pivot_row] = rhs[pivot_row], rhs[col]
@@ -93,12 +112,13 @@ def _solve(matrix: list[list[float]], rhs: list[float]) -> list[float]:
 #   },
 #   "戻り値": { "credits": "部品名から成績（float、高いほど良い）への辞書" },
 #   "エラー": {
-#     "ValueError": "候補が空、候補名の集合が一致しない（件数を含む）、ridge が 0 以下または有限でない、重みが不正な場合"
+#     "ValueError": "候補が空、候補名の集合が一致しない（件数を含む）、ridge が 0 以下または有限でない、重みが不正、または連立方程式の枢軸が極小で解けない場合"
 #   },
 #   "副作用": "なし（入力の辞書を変更しない）",
 #   "補足": [
 #     "係数は中心化の後に解くため、全部品に同じ値を足しても順位は変わらない（符号反転後の差だけが意味を持つ）",
-#     "ridge は X の列が共線でも解けるようにするための正則化である"
+#     "ridge は X の列が共線でも解けるようにするための正則化である",
+#     "ridge が小さくても（例: 1e-13）特異として拒否せず、解けるかどうかは枢軸の大きさだけで判定する"
 #   ]
 # }
 def learn_credits(

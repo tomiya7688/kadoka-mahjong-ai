@@ -25,13 +25,18 @@ from mahjong_app.rank_average import average_ranks
 #   "責務": { "_read_match_records": "対局記録の JSON Lines を読み、MatchRecord の列にする" },
 #   "処理": [
 #     "ファイルを UTF-8 で開き、空行は飛ばす",
-#     "各行を json.loads し、record_from_json で MatchRecord にする",
+#     "各行を json.loads し、ranks が null でなければ長さ 4 の整数の列であることを確かめる（違えば行番号つきの ValueError）",
+#     "record_from_json で MatchRecord にする",
 #     "読めない行は飛ばさず、行番号つきの ValueError にする（学習の入力の欠落を隠さないため）"
 #   ],
 #   "引数": { "path": "対局記録（JSON Lines）のパス" },
 #   "戻り値": { "records": "ファイルの順の MatchRecord の列" },
-#   "エラー": { "ValueError": "JSON として読めない行、または必要な項目が無い・型が違う行" },
-#   "副作用": "ファイルを読む"
+#   "エラー": { "ValueError": "JSON として読めない行、必要な項目が無い・型が違う行、または ranks が長さ 4 の整数の列でない行" },
+#   "副作用": "ファイルを読む",
+#   "補足": [
+#     "ranks が null の記録（失敗した対局）は正当な入力なので、そのまま通す（average_ranks が無視する）",
+#     "bool は整数として扱わない"
+#   ]
 # }
 def _read_match_records(path: str) -> list[MatchRecord]:
     records: list[MatchRecord] = []
@@ -40,12 +45,37 @@ def _read_match_records(path: str) -> list[MatchRecord]:
             if not line.strip():
                 continue
             try:
-                records.append(record_from_json(json.loads(line)))
-            except (json.JSONDecodeError, KeyError, TypeError) as error:
+                row = json.loads(line)
+            except json.JSONDecodeError as error:
+                raise ValueError(
+                    f"対局記録の {number} 行目を読めません: {error}"
+                ) from error
+            ranks = row.get("ranks") if isinstance(row, dict) else None
+            if ranks is not None and not _is_four_int_list(ranks):
+                raise ValueError(
+                    f"対局記録の {number} 行目の ranks は長さ 4 の整数の列（または null）である必要があります: {ranks!r}"
+                )
+            try:
+                records.append(record_from_json(row))
+            except (KeyError, TypeError) as error:
                 raise ValueError(
                     f"対局記録の {number} 行目を読めません: {error}"
                 ) from error
     return records
+
+
+# JSON-like comment
+# {
+#   "責務": { "_is_four_int_list": "値が長さ 4 の整数の列（bool を除く）かを判定する" },
+#   "引数": { "value": "判定する値（JSON から読んだもの）" },
+#   "戻り値": { "ok": "長さ 4 のリストで、全ての要素が int（bool を除く）なら True" }
+# }
+def _is_four_int_list(value: object) -> bool:
+    return (
+        isinstance(value, list)
+        and len(value) == 4
+        and all(isinstance(item, int) and not isinstance(item, bool) for item in value)
+    )
 
 
 # JSON-like comment
@@ -55,11 +85,12 @@ def _read_match_records(path: str) -> list[MatchRecord]:
 #     "ファイルを UTF-8 の JSON として読む",
 #     "最上位が {\"candidates\": 辞書} の形でなければ ValueError にする",
 #     "各候補の値が部品名から数値への辞書で、重みが有限でなければ ValueError にする（bool は数値として扱わない）",
+#     "JSON 整数が float にできない大きさ（例: 10**309）なら、OverflowError ではなく ValueError にする",
 #     "空の候補集合は ValueError にする"
 #   ],
 #   "引数": { "path": "候補ファイル（JSON）のパス" },
 #   "戻り値": { "candidates": "候補名から、部品名から重みへの辞書への辞書" },
-#   "エラー": { "ValueError": "JSON として読めない、形が違う、値が数値でない、または空の場合" },
+#   "エラー": { "ValueError": "JSON として読めない、形が違う、値が数値でない、有限でない（float にできない巨大値を含む）、または空の場合" },
 #   "副作用": "ファイルを読む"
 # }
 def read_candidates(path: str) -> dict[str, dict[str, float]]:
@@ -89,11 +120,18 @@ def read_candidates(path: str) -> dict[str, dict[str, float]]:
                 raise ValueError(  # noqa: TRY004
                     f"候補 {name} の部品 {part} の重みは数値である必要があります: {value!r}"
                 )
-            if not math.isfinite(value):
+            try:
+                number = float(value)
+            except OverflowError as error:
+                # JSON の整数が float の範囲を超える場合（math.isfinite の前に変換して弾く）
+                raise ValueError(
+                    f"候補 {name} の部品 {part} の重みが大きすぎます: {value!r}"
+                ) from error
+            if not math.isfinite(number):
                 raise ValueError(
                     f"候補 {name} の部品 {part} の重みが有限ではありません: {value!r}"
                 )
-            checked[part] = float(value)
+            checked[part] = number
         result[name] = checked
     return result
 

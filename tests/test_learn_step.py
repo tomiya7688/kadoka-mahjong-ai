@@ -6,7 +6,12 @@ import math
 import pytest
 
 from mahjong.weighted_ai import read_weights, write_weights
-from mahjong_app.learn_step import learn_step, main, read_candidates
+from mahjong_app.learn_step import (
+    _read_match_records,
+    learn_step,
+    main,
+    read_candidates,
+)
 
 CURRENT = {"material": 0.5, "safety": 0.3, "pairs": 0.2}
 CANDIDATES = {
@@ -275,3 +280,49 @@ def test_main_returns_codes(tmp_path):
         "2",
     ]
     assert main(bad_argv) == 2
+
+
+# JSON-like comment
+# {
+#   "責務": { "test_invalid_ranks_raise": "ranks が長さ 4 でない、または整数でない行は、行番号つきの ValueError になることを確かめる" },
+#   "処理": [
+#     "長さ 3、長さ 5、要素が文字列、要素が bool、要素が小数の 5 種類の行を 1 行ずつ書く",
+#     "どれも _read_match_records が ValueError にし、文言に行番号が入ることを確かめる",
+#     "ranks が null の行（失敗した対局）は通ることも確かめる"
+#   ],
+#   "引数": { "tmp_path": "pytest の一時ディレクトリ" }
+# }
+def test_invalid_ranks_raise(tmp_path):
+    bad_ranks = [
+        [1, 2, 3],
+        [1, 2, 3, 4, 5],
+        [1, 2, 3, "4"],
+        [1, 2, 3, True],
+        [1, 2, 3, 4.5],
+    ]
+    for index, ranks in enumerate(bad_ranks):
+        path = tmp_path / f"bad{index}.jsonl"
+        _write_records(path, [_row(0, ("a", "b", "c", "d"), ranks)])
+        with pytest.raises(ValueError, match="1 行目"):
+            _read_match_records(str(path))
+    failed = tmp_path / "failed.jsonl"
+    row = _row(0, ("a", "b", "c", "d"), (1, 2, 3, 4))
+    row["ranks"] = None
+    row["status"] = "error"
+    _write_records(failed, [row])
+    assert len(_read_match_records(str(failed))) == 1
+
+
+# JSON-like comment
+# {
+#   "責務": { "test_huge_weight_integer_raises_value_error": "候補の重みが float にできない巨大な JSON 整数（10**309）なら、OverflowError ではなく ValueError になることを確かめる" },
+#   "引数": { "tmp_path": "pytest の一時ディレクトリ" }
+# }
+def test_huge_weight_integer_raises_value_error(tmp_path):
+    path = tmp_path / "huge.json"
+    path.write_text(
+        '{"candidates": {"gen001-c001": {"material": ' + str(10**309) + "}}}",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="大きすぎ"):
+        read_candidates(str(path))
