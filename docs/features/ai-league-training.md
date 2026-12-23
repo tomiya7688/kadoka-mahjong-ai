@@ -20,6 +20,8 @@
 
 `src/mahjong_app/train_loop.py` の `train_generations(start_weights, generations, league_runner, seed)` は、上の 2 つを世代ごとに回します。各世代で候補を作り、対局を `league_runner` で回し（外から注入する。テストでは偽物を使う）、候補の平均順位から `learn_credits` で部品の値を作り、`step_generation` で次の世代の重みを作ります。戻り値は各世代の重みの一覧です。対局の記録に一部の候補が欠けた場合は補完せず、エラーにします。
 
+採用判定を組み込んだ版は `train_generations_with_adoption(start_weights, generations, league_runner, seed)` です。各世代で、現在の（採用済みの）重みから候補を作って学習の更新後の重みを求めたあと、同じ `league_runner` の呼び出しの中で before（現在の重み）と after（更新後の重み）を対戦させて比べます（候補名は `genNNN-before` と `genNNN-after` の2件）。その対局の記録から、候補名ごとの平均順位（`rank_average.average_ranks`）を before と after として得ます。`mahjong_app.adoption.decide_adoption(before, after)` が `adopt` なら更新後の重みを次の世代の現在にし、`reject`（悪化・同値を含む）なら現在の重みを変えずに次へ進みます。戻り値は、各世代の採用後の重みの一覧と、世代番号・before・after・判定を並べた採否の記録の一覧の組です。既存の `train_generations` の挙動と戻り値は変えません。
+
 ## 補足
 
 - 学習は同時に 1 つだけ動かす（共有キューの規則）。
