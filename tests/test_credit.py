@@ -186,3 +186,59 @@ def test_non_number_rank_raises():
     ranks["c000"] = "1"
     with pytest.raises(ValueError):
         learn_credits(candidates, ranks)
+
+
+# JSON-like comment
+# {
+#   "責務": { "test_huge_int_raises_value_error": "float に変換できない巨大な int（10**309）の重みや平均順位・ridge は、OverflowError ではなく ValueError になることを確かめる" },
+#   "処理": [
+#     "重みに 10**309 を入れると、learn_credits と _normalize_candidate の両方が ValueError を出すことを確かめる",
+#     "平均順位に 10**309 を入れると ValueError になることを確かめる",
+#     "ridge に 10**309 を渡すと ValueError になることを確かめる"
+#   ]
+# }
+def test_huge_int_raises_value_error():
+    candidates, ranks = _synthetic()
+    with pytest.raises(ValueError):
+        _normalize_candidate("x", {"a": 10**309, "b": 1})
+    broken = dict(candidates)
+    broken["c000"] = {"a": 10**309, "b": 1.0}
+    with pytest.raises(ValueError):
+        learn_credits(broken, ranks)
+    huge_rank = dict(ranks)
+    huge_rank["c000"] = 10**309
+    with pytest.raises(ValueError):
+        learn_credits(candidates, huge_rank)
+    with pytest.raises(ValueError):
+        learn_credits(candidates, ranks, ridge=10**309)
+
+
+# JSON-like comment
+# {
+#   "責務": { "test_non_finite_values_raise_value_error": "重みや平均順位が inf・nan なら、ValueError になることを確かめる" },
+#   "処理": [
+#     "重みに inf と nan を 1 つずつ入れ、いずれも ValueError になることを確かめる",
+#     "平均順位に inf と nan を 1 つずつ入れ、いずれも ValueError になることを確かめる"
+#   ]
+# }
+def test_non_finite_values_raise_value_error():
+    candidates, ranks = _synthetic()
+    for bad in (float("inf"), float("nan")):
+        broken = dict(candidates)
+        broken["c000"] = {"a": bad, "b": 1.0}
+        with pytest.raises(ValueError):
+            learn_credits(broken, ranks)
+        bad_rank = dict(ranks)
+        bad_rank["c000"] = bad
+        with pytest.raises(ValueError):
+            learn_credits(candidates, bad_rank)
+
+
+# JSON-like comment
+# {
+#   "責務": { "test_huge_int_weight_with_normal_values_is_rejected": "巨大な int の重みが他の正常な重みと混ざっても、OverflowError を出さずに ValueError になることを確かめる" },
+#   "処理": ["重みが {a: 10**309, b: 5} の候補を _normalize_candidate に渡し、ValueError になることを確かめる"]
+# }
+def test_huge_int_weight_with_normal_values_is_rejected():
+    with pytest.raises(ValueError, match="有限"):
+        _normalize_candidate("x", {"a": 10**309, "b": 5})

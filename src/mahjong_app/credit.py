@@ -16,7 +16,8 @@ import math
 #   "責務": { "_normalize_candidate": "候補の部品の重みを、合計 1 に正規化した新しい辞書にする" },
 #   "処理": [
 #     "重みが数値（bool を除く）でなければ ValueError にする（TypeError にしない）",
-#     "重みが有限で負でないことを確かめ、違えば ValueError にする",
+#     "重みが有限で負でないことを確かめ、違えば ValueError にする。float に変換できない巨大な int（例: 10**309）も有限でないものとして ValueError にする（OverflowError にしない）",
+#     "検査の後、全重みを float に変換してから合計する（巨大な int の和で OverflowError を出さないため）",
 #     "合計が 0 以下なら ValueError にする（候補の重みが空、または全部 0）",
 #     "合計が inf になる場合（各値は有限でも和があふれる）は、最大値で各重みを割ってスケールを揃えてから合計し直す",
 #     "各重みを合計で割る"
@@ -26,7 +27,7 @@ import math
 #     "weights": "部品名から重みへの辞書"
 #   },
 #   "戻り値": { "normalized": "部品名から正規化した重みへの辞書（合計 1）" },
-#   "エラー": { "ValueError": "重みが数値でない（bool を含む）、有限でない、負、または合計が 0 以下の場合" },
+#   "エラー": { "ValueError": "重みが数値でない（bool を含む）、有限でない（巨大な int を含む）、負、または合計が 0 以下の場合" },
 #   "副作用": "なし（入力の辞書を変更しない）",
 #   "補足": [
 #     "スケールを揃えても比率は変わらないため、同じ比率の重みは同じ正規化結果になる",
@@ -39,11 +40,11 @@ def _normalize_candidate(name: str, weights: dict[str, float]) -> dict[str, floa
             raise ValueError(
                 f"候補 {name} の部品 {part} の重みは数値である必要があります: {value!r}"
             )
-        if not math.isfinite(value) or value < 0:
+        if not _is_finite_number(value) or value < 0:
             raise ValueError(
                 f"候補 {name} の部品 {part} の重みが有限で非負ではありません: {value}"
             )
-    scaled = dict(weights)
+    scaled = {part: float(value) for part, value in weights.items()}
     total = sum(scaled.values())
     if math.isinf(total):
         # 和があふれる時は、最大値で割って全体のスケールを揃えてから合計し直す
@@ -64,6 +65,27 @@ def _normalize_candidate(name: str, weights: dict[str, float]) -> dict[str, floa
 # }
 def _is_number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+# JSON-like comment
+# {
+#   "責務": { "_is_finite_number": "値が有限の数（int または float、bool を除く、float に変換できる）かを判定する" },
+#   "処理": [
+#     "_is_number で数値でなければ False を返す",
+#     "math.isfinite を試す。float に変換できない巨大な int（例: 10**309）は OverflowError になるので、False を返す"
+#   ],
+#   "引数": { "value": "判定する値" },
+#   "戻り値": { "ok": "数値で、かつ有限（inf・nan・巨大な int でない）なら True" },
+#   "エラー": { "なし": "OverflowError は捕まえて False にする（呼び出し側で ValueError にするため）" },
+#   "補足": ["inf・nan は math.isfinite で False になる"]
+# }
+def _is_finite_number(value: object) -> bool:
+    if not _is_number(value):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 # 枢軸の絶対値がこの値未満なら、行列が特異として ValueError にする（極小だけを判定する）
@@ -114,8 +136,9 @@ def _solve(matrix: list[list[float]], rhs: list[float]) -> list[float]:
 # {
 #   "責務": { "learn_credits": "候補ごとの平均順位を、候補の部品の重みで説明するリッジ回帰を解き、部品ごとの成績を作る" },
 #   "処理": [
-#     "候補が空なら ValueError にする。ridge が数値（bool を除く）でない、0 以下、または有限でなければ ValueError にする",
+#     "候補が空なら ValueError にする。ridge が数値（bool を除く）でない、0 以下、または有限でなければ ValueError にする（巨大な int も有限でないものとして ValueError）",
 #     "候補名の集合と平均順位の名前の集合が一致しなければ、件数を含めて ValueError にする",
+#     "平均順位が数値でない、または有限でない（巨大な int を含む）なら ValueError にする。OverflowError は出さない",
 #     "各候補の重みを合計 1 に正規化し、行 = 候補、列 = 部品名（ソート順の全集合）の行列 X を作る（候補に無い部品は 0）",
 #     "目的変数 y = 平均順位。X の列と y を平均で中心化する",
 #     "b = (XᵀX + ridge·I)⁻¹ Xᵀy をガウス消去で解く",
@@ -144,7 +167,7 @@ def learn_credits(
 ) -> dict[str, float]:
     if not candidate_weights:
         raise ValueError("候補が空です")
-    if not _is_number(ridge) or not math.isfinite(ridge) or ridge <= 0:
+    if not _is_finite_number(ridge) or ridge <= 0:
         raise ValueError(f"ridge は 0 より大きい有限値である必要があります: {ridge!r}")
     if set(candidate_weights) != set(average_ranks):
         raise ValueError(
@@ -156,8 +179,8 @@ def learn_credits(
     for name, rank in average_ranks.items():
         if not _is_number(rank):
             raise ValueError(f"平均順位は数値である必要があります: {name}={rank!r}")
-        if not math.isfinite(rank):
-            raise ValueError(f"平均順位が有限ではありません: {name}={rank!r}")
+        if not _is_finite_number(rank):
+            raise ValueError(f"平均順位が有限の数ではありません: {name}={rank!r}")
 
     names = sorted(candidate_weights)
     parts = sorted({part for name in names for part in candidate_weights[name]})
@@ -167,7 +190,7 @@ def learn_credits(
     for name in names:
         normalized = _normalize_candidate(name, candidate_weights[name])
         rows.append([normalized.get(part, 0.0) for part in parts])
-    targets = [average_ranks[name] for name in names]
+    targets = [float(average_ranks[name]) for name in names]
 
     # 列と目的変数を平均で中心化する（切片の項を消すため）
     count = len(names)
