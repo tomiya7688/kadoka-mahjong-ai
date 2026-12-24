@@ -62,11 +62,31 @@ def _check_records(records: object) -> list[MatchRecord]:
 
 # JSON-like comment
 # {
+#   "責務": { "_check_candidate_count": "1世代あたりの候補の件数が 1 以上の整数であることを確かめる" },
+#   "処理": [
+#     "bool は整数として扱わず ValueError にする",
+#     "int でなければ ValueError にする",
+#     "1 未満なら ValueError にする"
+#   ],
+#   "引数": { "candidate_count": "1世代あたりの候補の件数" },
+#   "エラー": { "ValueError": "整数でない、bool、または 1 未満の場合" },
+#   "副作用": "なし"
+# }
+def _check_candidate_count(candidate_count: object) -> None:
+    # bool は int の部分類なので、先に除外する
+    if isinstance(candidate_count, bool) or not isinstance(candidate_count, int):
+        raise ValueError(f"candidate_count は整数である必要があります: {candidate_count!r}")
+    if candidate_count < 1:
+        raise ValueError(f"candidate_count は 1 以上である必要があります: {candidate_count}")
+
+
+# JSON-like comment
+# {
 #   "責務": { "train_generations": "世代ごとに候補を作り、対局・回帰・1世代の更新を行って、各世代の重みを返す" },
 #   "処理": [
 #     "generations が 1 以上の整数（bool を除く）か、start_weights が空でない辞書か、league_runner が呼び出せるかを確かめる",
 #     "乱数生成器を seed で1つ作り、全世代で使い回す（seed が同じなら結果は同じ）",
-#     "各世代 g について、現在の重みから make_candidates で CANDIDATE_COUNT 件の候補を作る",
+#     "各世代 g について、現在の重みから make_candidates で candidate_count 件（既定は CANDIDATE_COUNT の 8）の候補を作る",
 #     "候補の重みを league_runner に渡して対局記録を得て、_check_records で形を検査する",
 #     "average_ranks で AI 名ごとの平均順位を求め、learn_credits で部品ごとの成績（高いほど良い）を作る",
 #     "step_generation で現在の重みを1世代進め、その重みを結果の列に積む",
@@ -76,11 +96,12 @@ def _check_records(records: object) -> list[MatchRecord]:
 #     "start_weights": "開始の重み（部品名から重み）。空でないこと",
 #     "generations": "進める世代数（1 以上）",
 #     "league_runner": "候補の重みの一覧 [(候補名, 重み の辞書), ...] を受け取り、対局記録（MatchRecord）の列を返す関数",
-#     "seed": "乱数の種（整数）"
+#     "seed": "乱数の種（整数）",
+#     "candidate_count": "1世代あたりの候補の件数（1 以上の整数。既定値は CANDIDATE_COUNT の 8）"
 #   },
 #   "戻り値": { "weights_per_generation": "各世代の重み（正規化済み）の列。長さ generations。start_weights は含めない" },
 #   "エラー": {
-#     "ValueError": "generations が 1 未満・整数でない、start_weights が空、league_runner が呼べない、league_runner の戻り値の形が不正、または learn_credits・step_generation が入力を拒否した場合"
+#     "ValueError": "generations が 1 未満・整数でない、candidate_count が 1 未満・整数でない（bool を含む）、start_weights が空、league_runner が呼べない、league_runner の戻り値の形が不正、または learn_credits・step_generation が入力を拒否した場合"
 #   },
 #   "副作用": "league_runner を世代ごとに1回呼ぶ（対局の実行は league_runner の中で行う）",
 #   "補足": [
@@ -93,6 +114,7 @@ def train_generations(
     generations: int,
     league_runner: Callable[[list[tuple[str, dict[str, float]]]], Sequence[MatchRecord]],
     seed: int,
+    candidate_count: int = CANDIDATE_COUNT,
 ) -> list[dict[str, float]]:
     # 引数の検査（乱数を使う前に失敗させる）
     if isinstance(generations, bool) or not isinstance(generations, int):
@@ -102,6 +124,7 @@ def train_generations(
     if not isinstance(start_weights, dict) or not start_weights:
         raise ValueError("start_weights は空でない辞書である必要があります")
     _check_league_runner(league_runner)
+    _check_candidate_count(candidate_count)
 
     names = sorted(start_weights)
     rng = random.Random(seed)
@@ -109,7 +132,7 @@ def train_generations(
     history: list[dict[str, float]] = []
     for generation in range(generations):
         # 候補を作り、名前から重みへの辞書にする
-        candidates = make_candidates(generation, CANDIDATE_COUNT, names, rng)
+        candidates = make_candidates(generation, candidate_count, names, rng)
         candidate_weights = dict(candidates)
 
         # 対局を league_runner に任せ、記録の形を検査する
@@ -191,7 +214,8 @@ def _evaluate_pair(
 #     "start_weights": "開始の重み（部品名から重み）。空でないこと",
 #     "generations": "進める世代数（1 以上）",
 #     "league_runner": "候補の重みの一覧 [(候補名, 重み の辞書), ...] を受け取り、対局記録（MatchRecord）の列を返す関数",
-#     "seed": "乱数の種（整数）"
+#     "seed": "乱数の種（整数）",
+#     "candidate_count": "1世代あたりの候補の件数（1 以上の整数。既定値は CANDIDATE_COUNT の 8）"
 #   },
 #   "戻り値": {
 #     "weights_per_generation": "各世代の採用後の重みの列（長さ generations。start_weights は含めない）",
@@ -212,6 +236,7 @@ def train_generations_with_adoption(
     generations: int,
     league_runner: Callable[[list[tuple[str, dict[str, float]]]], Sequence[MatchRecord]],
     seed: int,
+    candidate_count: int = CANDIDATE_COUNT,
 ) -> tuple[list[dict[str, float]], list[dict[str, object]]]:
     # 引数の検査（乱数を使う前に失敗させる）
     if isinstance(generations, bool) or not isinstance(generations, int):
@@ -221,6 +246,7 @@ def train_generations_with_adoption(
     if not isinstance(start_weights, dict) or not start_weights:
         raise ValueError("start_weights は空でない辞書である必要があります")
     _check_league_runner(league_runner)
+    _check_candidate_count(candidate_count)
 
     names = sorted(start_weights)
     rng = random.Random(seed)
@@ -229,7 +255,7 @@ def train_generations_with_adoption(
     adoption_records: list[dict[str, object]] = []
     for generation in range(generations):
         # 現在の（採用済みの）重みから候補を作り、対局を league_runner に任せる
-        candidates = make_candidates(generation, CANDIDATE_COUNT, names, rng)
+        candidates = make_candidates(generation, candidate_count, names, rng)
         candidate_weights = dict(candidates)
         records = _check_records(league_runner(candidates))
 
