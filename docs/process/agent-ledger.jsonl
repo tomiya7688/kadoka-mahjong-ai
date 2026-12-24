@@ -62,3 +62,5 @@
 {"date": "2026-12-24", "type": "implementer", "model": "haiku", "task": "補充 p18-cfg", "outcome": "ok", "reason": "補充ループの1回目。8件の列挙表（2026-12-24）の独立な単位"}
 {"date": "2026-12-24", "type": "implementer", "model": "haiku", "task": "補充 p18-hash", "outcome": "ok", "reason": "補充ループの1回目。8件の列挙表（2026-12-24）の独立な単位"}
 {"date": "2026-12-24", "type": "implementer", "model": "haiku", "task": "補充 p18-glicko", "outcome": "ok", "reason": "補充ループの1回目。8件の列挙表（2026-12-24）の独立な単位"}
+{"date": "2026-12-24", "type": "implementer", "model": "haiku", "task": "補充 p19-seat（座席入れ替えの2局対戦）", "outcome": "ok", "reason": "補充ループ2回目。p18-hash の上に積む（league.py の競合を避ける）"}
+{"date": "2026-12-24", "type": "implementer", "model": "haiku", "task": "補充 p19-abort（途中流局の照合）", "outcome": "ok", "reason": "補充ループ2回目。独立（文書のみ）"}
