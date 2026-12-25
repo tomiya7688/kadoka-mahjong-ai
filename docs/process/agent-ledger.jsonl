@@ -36,3 +36,4 @@
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "並列: 五目並べ由来の評価部品", "outcome": "ok", "reason": "並列の単位。結果は完了後に確認"}
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "並列: オセロ由来の評価部品", "outcome": "ok", "reason": "並列の単位。結果は完了後に確認"}
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "並列: テトリス由来の評価部品", "outcome": "ok", "reason": "並列の単位。結果は完了後に確認"}
+{"date": "2026-12-25", "type": "implementer", "model": "haiku", "task": "次の並列バッチ生成スクリプト", "outcome": "ok", "reason": "並列バッチを手で数えず、PR・台帳・Issueから機械的に作る仕組み。#160 の上に積む"}
