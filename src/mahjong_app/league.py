@@ -5,6 +5,7 @@
 設計: docs/features/ai-league.md
 """
 
+import hashlib
 import itertools
 import json
 import math
@@ -28,9 +29,10 @@ SEAT_PERMUTATIONS = tuple(itertools.permutations(range(4)))
 #     "name": "リーグ内で一意な名前",
 #     "version": "版の番号（学習の版ごとに増やす）",
 #     "spec": "読み込みの指定（「ファイルのパス:関数名」、または外部プロセスの起動コマンド）",
-#     "rules": "既定のルールのプリセット名"
+#     "rules": "既定のルールのプリセット名",
+#     "weights_hash": "重みの内容の hash（weights_hash 関数の値。重みが無いなら None）"
 #   },
-#   "補足": ["検査は Registry.add で行う"]
+#   "補足": ["検査は Registry.add で行う", "ID は、重みの hash があれば「名前@hash」、無ければ名前"]
 # }
 @dataclass(frozen=True)
 class AiEntry:
@@ -38,6 +40,36 @@ class AiEntry:
     version: int
     spec: str
     rules: str
+    weights_hash: str | None = None
+
+    # JSON-like comment
+    # {
+    #   "責務": { "ai_id": "AI の ID を返す（名前に、重みの hash を含める）" },
+    #   "処理": ["重みの hash が無ければ名前をそのまま返す", "あれば「名前@hash」を返す"],
+    #   "引数": {},
+    #   "戻り値": { "ai_id": "AI の ID" }
+    # }
+    @property
+    def ai_id(self) -> str:
+        if self.weights_hash is None:
+            return self.name
+        return f"{self.name}@{self.weights_hash}"
+
+
+# JSON-like comment
+# {
+#   "責務": { "weights_hash": "重みの内容から、キーの順序に依らない hash（sha256 の先頭12文字）を作る" },
+#   "処理": [
+#     "重みを、キーを並べた JSON（空白なし・UTF-8）にする",
+#     "その JSON の sha256 の 16 進数の先頭 12 文字を返す"
+#   ],
+#   "引数": { "weights": "JSON に変換できる重み（辞書など）" },
+#   "戻り値": { "hash": "重みの内容の hash（12文字）" },
+#   "エラー": { "TypeError": "重みが JSON に変換できない" }
+# }
+def weights_hash(weights: dict) -> str:
+    text = json.dumps(weights, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
 
 
 # JSON-like comment
@@ -59,8 +91,10 @@ class Registry:
     # {
     #   "責務": { "add": "AI を1件登録し、指定があれば台帳のファイルに追記する" },
     #   "処理": [
-    #     "排他を取り、名前が空、または既に登録済みなら ValueError にする",
+    #     "排他を取り、名前が空なら ValueError にする",
     #     "ルールのプリセット名を検査する（不明なら preset が ValueError にする）",
+    #     "同じ名前が登録済みで、両方に重みの hash があり、hash が同じなら、何もせず戻る（追記もしない）",
+    #     "同じ名前が登録済みで、hash が違う（片方だけ、または両方とも違う）なら ValueError にする",
     #     "台帳に加え、store_path があれば1行を追記する"
     #   ],
     #   "引数": {
@@ -68,16 +102,23 @@ class Registry:
     #     "store_path": "台帳の JSON Lines のパス（省略可）"
     #   },
     #   "戻り値": [],
-    #   "エラー": { "ValueError": "名前の重複、空の名前、知らないルールのプリセット" },
+    #   "エラー": { "ValueError": "名前の重複（hash の違いを含む）、空の名前、知らないルールのプリセット" },
     #   "副作用": { "台帳": "変更する。store_path があればファイルに追記する" }
     # }
     def add(self, entry: AiEntry, store_path: Path | None = None) -> None:
         with self.lock:
             if not entry.name:
                 raise ValueError("AI の名前が空です")
-            if entry.name in self.entries:
-                raise ValueError(f"AI の名前が重複しています: {entry.name!r}")
             preset(entry.rules)
+            if entry.name in self.entries:
+                # 同じ名前は、両方に重みの hash があって同じ時だけ同じ AI として扱う（何もしない）
+                existing = self.entries[entry.name]
+                if entry.weights_hash is not None and existing.weights_hash == entry.weights_hash:
+                    return
+                # hash が違う、または片方だけにある時は、中身の違う重みの登録として誤りにする
+                if existing.weights_hash != entry.weights_hash:
+                    raise ValueError(f"同じ名前で重みの内容が違います: {entry.name!r}")
+                raise ValueError(f"AI の名前が重複しています: {entry.name!r}")
             self.entries[entry.name] = entry
             if store_path is not None:
                 _append_lines(store_path, [json.dumps(_entry_json(entry), ensure_ascii=False, sort_keys=True)])
@@ -102,7 +143,10 @@ class Registry:
 #   "戻り値": { "row": "JSON に変換できる辞書" }
 # }
 def _entry_json(entry: AiEntry) -> dict:
-    return {"name": entry.name, "version": entry.version, "spec": entry.spec, "rules": entry.rules}
+    row = {"name": entry.name, "version": entry.version, "spec": entry.spec, "rules": entry.rules}
+    if entry.weights_hash is not None:
+        row["weights_hash"] = entry.weights_hash  # 重みがある AI だけ hash を書く（既存の行の形は変えない）
+    return row
 
 
 # JSON-like comment
@@ -125,7 +169,7 @@ def load_registry(path: Path) -> Registry:
             continue
         try:
             row = json.loads(line)
-            registry.add(AiEntry(row["name"], int(row["version"]), row["spec"], row["rules"]))
+            registry.add(AiEntry(row["name"], int(row["version"]), row["spec"], row["rules"], row.get("weights_hash")))
         except (ValueError, KeyError, TypeError) as error:
             raise ValueError(f"台帳の {number} 行目が読めません: {error}") from error
     return registry
