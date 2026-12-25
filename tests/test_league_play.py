@@ -18,7 +18,7 @@ SEAT_NAMES = ("ai0", "ai1", "ai2", "ai3")
 def _registry():
     registry = Registry()
     for name in SEAT_NAMES:
-        registry.add(AiEntry(name=name, version=1, spec=f"{name}.py:decide", rules="jantama_ranked"))
+        registry.add(AiEntry(name=name, version=1, spec=f"{name}.py:decide", rules="mahjongsoul_dan"))
     return registry
 
 
@@ -89,7 +89,7 @@ def test_close_called_once_per_seat_on_success(monkeypatch):
     loaded = _install_fakes(monkeypatch, lambda seed, policies, rules: None)
     play = league_play.make_play(_registry())
 
-    points = play(MatchSpec(index=0, seed=1, seats=SEAT_NAMES, rules="jantama_ranked"))
+    points = play(MatchSpec(index=0, seed=1, seats=SEAT_NAMES, rules="mahjongsoul_dan"))
 
     assert points == (25000, 25000, 25000, 25000)
     assert len(loaded) == 4
@@ -117,7 +117,7 @@ def test_close_called_once_per_seat_when_hanchan_raises(monkeypatch):
     play = league_play.make_play(_registry())
 
     with pytest.raises(RuntimeError, match="半荘の失敗"):
-        play(MatchSpec(index=0, seed=1, seats=SEAT_NAMES, rules="jantama_ranked"))
+        play(MatchSpec(index=0, seed=1, seats=SEAT_NAMES, rules="mahjongsoul_dan"))
 
     assert len(loaded) == 4
     assert [policy.close_calls for policy in loaded] == [1, 1, 1, 1]
@@ -162,7 +162,7 @@ def test_match_deadline_stops_decision_and_closes(monkeypatch):
     monkeypatch.setattr(league_play, "run_hanchan", slow_hanchan)
     play = league_play.make_play(_registry(), timeout=0.01)
     with pytest.raises(RuntimeError, match="制限時間"):
-        play(MatchSpec(index=0, seed=1, seats=SEAT_NAMES, rules="jantama_ranked"))
+        play(MatchSpec(index=0, seed=1, seats=SEAT_NAMES, rules="mahjongsoul_dan"))
     assert [policy.close_calls for policy in loaded] == [1, 1, 1, 1]
 
 
@@ -177,5 +177,5 @@ def test_no_timeout_passes_no_deadline(monkeypatch):
 
     monkeypatch.setattr(league_play, "load_policy", fake_load_policy)
     monkeypatch.setattr(league_play, "run_hanchan", lambda seed, policies, rules: type("R", (), {"points": (0, 0, 0, 0)})())
-    league_play.make_play(_registry())(MatchSpec(index=0, seed=1, seats=SEAT_NAMES, rules="jantama_ranked"))
+    league_play.make_play(_registry())(MatchSpec(index=0, seed=1, seats=SEAT_NAMES, rules="mahjongsoul_dan"))
     assert [policy.deadline for policy in loaded] == [None] * 4
