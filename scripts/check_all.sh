@@ -35,6 +35,16 @@ python3 scripts/check_docs.py
 echo "== 並列の目安の検査 =="
 python3 scripts/check_parallel_rule.py
 
+echo "== 並列の単位の表の検査（docs/process/batches/*.md。README.md を除く） =="
+shopt -s nullglob
+for batch in docs/process/batches/*.md; do
+  if [[ "$(basename "$batch")" == "README.md" ]]; then
+    continue
+  fi
+  python3 scripts/parallel_batch.py "$batch"
+done
+shopt -u nullglob
+
 echo "== markdownlint =="
 npx --yes markdownlint-cli2@0.13.0 "docs/**/*.md" "README.md" "CONTRIBUTING.md"
 
