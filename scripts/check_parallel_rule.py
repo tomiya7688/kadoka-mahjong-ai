@@ -26,6 +26,15 @@ REQUIRED = ["約8件", "8件を下回る時は", "理由"]
 # 残っていてはいけない古い語句（旧い目安「約4件」）
 FORBIDDEN = ["約4件"]
 
+# CI 待ちの規則を必ず含む文書（相対パス）
+CI_WAIT_TARGETS = [
+    "CLAUDE.md",
+    "docs/process/work-unit.md",
+]
+
+# CI 待ちの規則に必ず含む語句（CI 待ちで止めないための文言）
+CI_WAIT_REQUIRED = ["CI の実行待ち", "約8件"]
+
 
 # JSON-like comment
 # {
@@ -63,6 +72,49 @@ def check_rule_text(path: Path, label: str) -> list[str]:
 
 # JSON-like comment
 # {
+#   "責務": { "check_ci_wait_text": "1つの文書に、CI の実行待ちの規則と約8件が含まれるかを確かめる" },
+#   "処理": [
+#     "文書を読む（無ければ問題として記録する）",
+#     "CI_WAIT_REQUIRED の各語句が含まれるかを確かめる"
+#   ],
+#   "引数": {
+#     "path": "検査する文書の絶対パス",
+#     "label": "問題文に出す文書の相対パス"
+#   },
+#   "戻り値": "問題の日本語の説明の一覧（問題が無ければ空のリスト）",
+#   "エラー": "読めない文書は、例外にせず問題として返す",
+#   "副作用": "ファイルを読むだけで、書き換えない"
+# }
+def check_ci_wait_text(path: Path, label: str) -> list[str]:
+    if not path.is_file():
+        return [f"{label}: 文書が見つかりません。CI 待ちの規則の検査ができません。"]
+    text = path.read_text(encoding="utf-8")
+    problems: list[str] = []
+    for phrase in CI_WAIT_REQUIRED:
+        if phrase not in text:
+            problems.append(
+                f"{label}: 「{phrase}」が含まれていません。CI の実行待ちで止めない規則と約8件を書いてください。"
+            )
+    return problems
+
+
+# JSON-like comment
+# {
+#   "責務": { "check_ci_wait_targets": "CI 待ちの規則を持つ文書すべてについて、文言を確かめる" },
+#   "処理": ["CI_WAIT_TARGETS の各文書に check_ci_wait_text を適用し、問題を集める"],
+#   "引数": { "root": "リポジトリのルートのパス" },
+#   "戻り値": "問題の日本語の説明の一覧（問題が無ければ空のリスト）",
+#   "副作用": "ファイルを読むだけで、書き換えない"
+# }
+def check_ci_wait_targets(root: Path) -> list[str]:
+    problems: list[str] = []
+    for rel in CI_WAIT_TARGETS:
+        problems.extend(check_ci_wait_text(root / rel, rel))
+    return problems
+
+
+# JSON-like comment
+# {
 #   "責務": { "check_all_targets": "対象の3文書すべてについて、並列の目安の文言を確かめる" },
 #   "処理": ["TARGETS の各文書に check_rule_text を適用し、問題を集める"],
 #   "引数": { "root": "リポジトリのルートのパス" },
@@ -90,6 +142,7 @@ def check_all_targets(root: Path) -> list[str]:
 # }
 def main() -> int:
     problems = check_all_targets(ROOT)
+    problems.extend(check_ci_wait_targets(ROOT))
     if problems:
         for line in problems:
             print(f"並列の目安の検査で問題: {line}", file=sys.stderr)
