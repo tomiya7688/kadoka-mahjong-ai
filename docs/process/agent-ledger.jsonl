@@ -36,3 +36,32 @@
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "並列: 五目並べ由来の評価部品", "outcome": "ok", "reason": "並列の単位。結果は完了後に確認"}
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "並列: オセロ由来の評価部品", "outcome": "ok", "reason": "並列の単位。結果は完了後に確認"}
 {"date": "2026-12-20", "type": "implementer", "model": "haiku", "task": "並列: テトリス由来の評価部品", "outcome": "ok", "reason": "並列の単位。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "PR123 競合解消（smooth）", "outcome": "ok", "reason": "競合・指摘の機械的修正。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "PR124 競合解消（connect）", "outcome": "ok", "reason": "競合・指摘の機械的修正。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "PR120 CodeRabbit 指摘の修正", "outcome": "ok", "reason": "競合・指摘の機械的修正。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "RulePreset から RuleSet への変換", "outcome": "ok", "reason": "8件目（学習リーグと対局の規則の接続）の最初の単位。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 uno 評価部品", "outcome": "ok", "reason": "並列の単位。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 chess 評価部品", "outcome": "ok", "reason": "並列の単位。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p9-wire（CIに依存しない単位）", "outcome": "ok", "reason": "CI 停滞中も進める単位。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p9-names（CIに依存しない単位）", "outcome": "ok", "reason": "CI 停滞中も進める単位。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p9-rule（8件並列の枠）", "outcome": "ok", "reason": "8件並列の枠。CI待ちは停止理由にしない。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p9-backlog（8件並列の枠）", "outcome": "ok", "reason": "8件並列の枠。CI待ちは停止理由にしない。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p9-league-doc（8件並列の枠）", "outcome": "ok", "reason": "8件並列の枠。CI待ちは停止理由にしない。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p9-minimax（8件並列の枠）", "outcome": "ok", "reason": "8件並列の枠。CI待ちは停止理由にしない。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p9-adr26（8件並列の枠）", "outcome": "ok", "reason": "8件並列の枠。CI待ちは停止理由にしない。結果は完了後に確認"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p10-spec（候補の仕様から方策を作る）", "outcome": "ok", "reason": "次の単位。8件を下回る理由: 未着手の独立単位が残り2件のため"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p10-minimax（期待値探索の部品）", "outcome": "ok", "reason": "次の単位。ADR-0026 の決定に従う"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p11-train（世代を回す学習ループ）", "outcome": "ok", "reason": "次の単位。既存の部品の組み合わせ。基点は #142 のブランチ"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p12 単位 1", "outcome": "ok", "reason": "8件並列の枠（残り独立単位が少ないため下回る理由: 他は未マージ PR の結果待ち）"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p12 単位 2", "outcome": "ok", "reason": "8件並列の枠（残り独立単位が少ないため下回る理由: 他は未マージ PR の結果待ち）"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p12 単位 3", "outcome": "ok", "reason": "8件並列の枠（残り独立単位が少ないため下回る理由: 他は未マージ PR の結果待ち）"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p12 単位 4", "outcome": "ok", "reason": "8件並列の枠（残り独立単位が少ないため下回る理由: 他は未マージ PR の結果待ち）"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p12 単位 5", "outcome": "ok", "reason": "8件並列の枠（残り独立単位が少ないため下回る理由: 他は未マージ PR の結果待ち）"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p14-adopt（採用判定）", "outcome": "ok", "reason": "次の単位（将棋の参考から）。1単位のみ: 残りの独立単位が無いため"}
+{"date": "2026-12-23", "type": "implementer", "model": "haiku", "task": "並列 p15-loop（採用判定を学習ループに組み込む）", "outcome": "ok", "reason": "次の単位。採用判定（PR #150）を学習ループに接続する。残りの独立単位が無いため1単位"}
+{"date": "2026-12-24", "type": "implementer", "model": "haiku", "task": "補充 p18-cfg", "outcome": "ok", "reason": "補充ループの1回目。8件の列挙表（2026-12-24）の独立な単位"}
+{"date": "2026-12-24", "type": "implementer", "model": "haiku", "task": "補充 p18-hash", "outcome": "ok", "reason": "補充ループの1回目。8件の列挙表（2026-12-24）の独立な単位"}
+{"date": "2026-12-24", "type": "implementer", "model": "haiku", "task": "補充 p18-glicko", "outcome": "ok", "reason": "補充ループの1回目。8件の列挙表（2026-12-24）の独立な単位"}
+{"date": "2026-12-24", "type": "implementer", "model": "haiku", "task": "補充 p19-seat（座席入れ替えの2局対戦）", "outcome": "ok", "reason": "補充ループ2回目。p18-hash の上に積む（league.py の競合を避ける）"}
+{"date": "2026-12-24", "type": "implementer", "model": "haiku", "task": "補充 p19-abort（途中流局の照合）", "outcome": "ok", "reason": "補充ループ2回目。独立（文書のみ）"}
+{"date": "2026-12-25", "type": "implementer", "model": "haiku", "task": "補充 p20-rot（座席の均等化）", "outcome": "ok", "reason": "座席仕様を決定（各参加者が各座席に均等に座る）。p18-hash の上に積む"}
