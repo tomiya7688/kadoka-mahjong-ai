@@ -39,3 +39,4 @@
 - [ADR-0023: 途中流局・符の端数・数え役満・役の一覧](0023-abortive-draws-and-scoring-details.md)
 - [ADR-0024: 評価部品の既定の組み込みと、探索部品の入力](0024-component-defaults-and-search-inputs.md)
 - [ADR-0025 学習リーグと対戦検証の基準ルールは雀魂の段位戦とする](0025-learning-league-rules.md)
+- [ADR-0026: 数える対象が既存の部品と重なる評価の部品は、重みの決定まで登録しない](0026-component-registration-policy.md)
