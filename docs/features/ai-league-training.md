@@ -14,7 +14,13 @@
 
 ## 駆動の入口
 
-`src/mahjong/learning_drive.py` の `step_generation(current, scores, seed)` が、部品ごとの成績（高いほど良い）から重みを 1 世代進め、正規化した重みを返します。内部では `evolve` を使い、現在の重みから離れすぎないよう L1 距離の罰則を付けます。リーグの記録（MatchRecord）から部品ごとの成績を作る方法と、それを呼ぶ CLI は、対応づけの仕様が未定のため、設計判断の後に足します。
+`src/mahjong/learning_drive.py` の `step_generation(current, scores, seed)` が、部品ごとの成績（高いほど良い）から重みを 1 世代進め、正規化した重みを返します。内部では `evolve` を使い、現在の重みから離れすぎないよう L1 距離の罰則を付けます。リーグの記録（MatchRecord）から部品ごとの成績を作る方法と、それを呼ぶ CLI は、次の段落のとおりです。
+
+`src/mahjong_app/learn_step.py` の CLI（`--weights`、`--candidates`、`--records`、`--out`、`--seed`）は、現在の重みファイル、候補ファイル、対局記録（JSON Lines）から重みを 1 世代進め、`--out` に書き出します。候補（例: `gen001-c002`）は、複数の部品を重み付けした 1 つの AI です。候補ごとの成績は、その候補の平均順位（`rank_average.average_ranks`）で表します。部品ごとの成績は、候補の平均順位を候補の部品の重み（合計 1 に正規化）で説明する線形回帰（`mahjong_app.credit.learn_credits`、リッジ係数 1）の係数を符号反転して求めます。係数が高いほど、その部品を使う候補の順位が良くなることを表します。按分（使った部品の重みに比例して配る方法や、全部品に同じ値を配る方法）は採りません。重みに比例して配ると重みの大きさを測ることになり、等配分は使っていない部品まで評価するためです。候補ファイルは `{"candidates": {候補名: {部品名: 重み}}}` の JSON です。記録の AI 名の集合と候補名の集合が一致しない場合、または記録が空の場合は `ValueError` にして、ファイルを書かずに終了コード 2 で止めます。相手の手牌は読まず、順位だけを材料にします（ADR-0022）。
+
+`src/mahjong_app/train_loop.py` の `train_generations(start_weights, generations, league_runner, seed)` は、上の 2 つを世代ごとに回します。各世代で候補を作り、対局を `league_runner` で回し（外から注入する。テストでは偽物を使う）、候補の平均順位から `learn_credits` で部品の値を作り、`step_generation` で次の世代の重みを作ります。戻り値は各世代の重みの一覧です。対局の記録に一部の候補が欠けた場合は補完せず、エラーにします。
+
+採用判定を組み込んだ版は `train_generations_with_adoption(start_weights, generations, league_runner, seed)` です。各世代で、現在の（採用済みの）重みから候補を作って学習の更新後の重みを求めたあと、同じ `league_runner` の呼び出しの中で before（現在の重み）と after（更新後の重み）を対戦させて比べます（候補名は `genNNN-before` と `genNNN-after` の2件）。その対局の記録から、候補名ごとの平均順位（`rank_average.average_ranks`）を before と after として得ます。`mahjong_app.adoption.decide_adoption(before, after)` が `adopt` なら更新後の重みを次の世代の現在にし、`reject`（悪化・同値を含む）なら現在の重みを変えずに次へ進みます。戻り値は、各世代の採用後の重みの一覧と、世代番号・before・after・判定を並べた採否の記録の一覧の組です。既存の `train_generations` の挙動と戻り値は変えません。
 
 ## 補足
 
