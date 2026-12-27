@@ -10,7 +10,7 @@ from collections.abc import Callable
 
 from mahjong.ai_api import load_policy
 from mahjong.hanchan_runner import run_hanchan
-from mahjong.rules import preset
+from mahjong.rule_presets import to_rule_set
 from mahjong_app.league import MatchSpec, Registry, check_group
 
 
@@ -60,7 +60,7 @@ def make_play(registry: Registry, timeout: float | None = None) -> Callable[[Mat
                 set_deadline = getattr(policy, "set_deadline", None)
                 if callable(set_deadline):
                     set_deadline(deadline)
-            result = run_hanchan(match.seed, policies, rules=preset(match.rules))
+            result = run_hanchan(match.seed, policies, rules=to_rule_set(match.rules))
             return result.points
         finally:
             # 外部プロセスの AI（close を持つもの）だけ終了させる。関数の AI は何もしない

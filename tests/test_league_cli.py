@@ -48,7 +48,7 @@ def _run_cli(argv):
 # }
 def _register_all(path, names):
     for name in names:
-        assert main_league(["register", "--registry", str(path), "--name", name, "--spec", f"{name}.py:decide", "--rules", "jantama_ranked"]) == 0
+        assert main_league(["register", "--registry", str(path), "--name", name, "--spec", f"{name}.py:decide", "--rules", "mahjongsoul_dan"]) == 0
 
 
 # JSON-like comment
@@ -61,8 +61,8 @@ def _register_all(path, names):
 # }
 def test_register_writes_default_version_one(tmp_path):
     path = tmp_path / "registry.jsonl"
-    assert main_league(["register", "--registry", str(path), "--name", "a", "--spec", "a.py:decide", "--rules", "jantama_ranked"]) == 0
-    assert main_league(["register", "--registry", str(path), "--name", "b", "--spec", "b.py:decide", "--rules", "jantama_ranked", "--version", "2"]) == 0
+    assert main_league(["register", "--registry", str(path), "--name", "a", "--spec", "a.py:decide", "--rules", "mahjongsoul_dan"]) == 0
+    assert main_league(["register", "--registry", str(path), "--name", "b", "--spec", "b.py:decide", "--rules", "mahjongsoul_dan", "--version", "2"]) == 0
     from mahjong_app.league import load_registry
 
     registry = load_registry(path)
@@ -81,7 +81,7 @@ def test_register_writes_default_version_one(tmp_path):
 def test_register_rejects_duplicate_and_unknown_rules(tmp_path, capsys):
     path = tmp_path / "registry.jsonl"
     _register_all(path, ["a"])
-    assert main_league(["register", "--registry", str(path), "--name", "a", "--spec", "a.py:decide", "--rules", "jantama_ranked"]) == 2
+    assert main_league(["register", "--registry", str(path), "--name", "a", "--spec", "a.py:decide", "--rules", "mahjongsoul_dan"]) == 2
     assert "エラー" in capsys.readouterr().err
     assert main_league(["register", "--registry", str(path), "--name", "b", "--spec", "b.py:decide", "--rules", "存在しない"]) == 2
 
@@ -102,7 +102,7 @@ def test_run_roundrobin_records_and_summary_matches_summarize(tmp_path, capsys):
     registry_path = tmp_path / "registry.jsonl"
     store = tmp_path / "store.jsonl"
     _register_all(registry_path, ["a", "b", "c", "d"])
-    assert _run_cli(["run", "--registry", str(registry_path), "--store", str(store), "--mode", "roundrobin", "--rules", "jantama_ranked"]) == 0
+    assert _run_cli(["run", "--registry", str(registry_path), "--store", str(store), "--mode", "roundrobin", "--rules", "mahjongsoul_dan"]) == 0
     assert "記録した対戦: 24 件" in capsys.readouterr().out
     assert len(store.read_text(encoding="utf-8").splitlines()) == 24
 
@@ -130,7 +130,7 @@ def test_rerun_does_not_add_records(tmp_path, capsys):
     registry_path = tmp_path / "registry.jsonl"
     store = tmp_path / "store.jsonl"
     _register_all(registry_path, ["a", "b", "c", "d"])
-    argv = ["run", "--registry", str(registry_path), "--store", str(store), "--mode", "roundrobin", "--rules", "jantama_ranked"]
+    argv = ["run", "--registry", str(registry_path), "--store", str(store), "--mode", "roundrobin", "--rules", "mahjongsoul_dan"]
     assert _run_cli(argv) == 0
     first = store.read_text(encoding="utf-8")
     capsys.readouterr()
@@ -154,7 +154,7 @@ def test_rerun_same_combo_and_seed_records_zero(tmp_path, capsys):
     argv = [
         "run", "--registry", str(registry_path), "--store", str(store),
         "--mode", "specified", "--combo", "a,b,c,d", "--games-per-combo", "3",
-        "--seed", "0", "--rules", "jantama_ranked",
+        "--seed", "0", "--rules", "mahjongsoul_dan",
     ]
     assert _run_cli(argv) == 0
     assert "記録した対戦: 3 件" in capsys.readouterr().out
@@ -176,7 +176,7 @@ def test_run_specified_unknown_name_is_exit_2(tmp_path, capsys):
     registry_path = tmp_path / "registry.jsonl"
     store = tmp_path / "store.jsonl"
     _register_all(registry_path, ["a", "b", "c"])
-    argv = ["run", "--registry", str(registry_path), "--store", str(store), "--mode", "specified", "--combo", "a,b,c,zzz", "--rules", "jantama_ranked"]
+    argv = ["run", "--registry", str(registry_path), "--store", str(store), "--mode", "specified", "--combo", "a,b,c,zzz", "--rules", "mahjongsoul_dan"]
     assert main_league(argv) == 2
     assert "未登録" in capsys.readouterr().err
     assert not store.exists()
@@ -199,7 +199,7 @@ def test_run_rejects_bad_rules_and_seat_duplicates(tmp_path):
     _register_all(registry_path, ["a", "b", "c", "d"])
     base = ["run", "--registry", str(registry_path), "--store", str(store), "--mode", "roundrobin"]
     assert main_league(base + ["--rules", "存在しない"]) == 2
-    assert main_league(["run", "--registry", str(registry_path), "--store", str(store), "--mode", "specified", "--combo", "a,a,b,c", "--rules", "jantama_ranked"]) == 2
+    assert main_league(["run", "--registry", str(registry_path), "--store", str(store), "--mode", "specified", "--combo", "a,a,b,c", "--rules", "mahjongsoul_dan"]) == 2
 
 
 # JSON-like comment
@@ -225,7 +225,7 @@ def test_summary_without_store_prints_empty_table(tmp_path, capsys):
 #   "期待": "読み直した記録は元の記録と等しい"
 # }
 def test_record_from_json_round_trips():
-    match = MatchSpec(index=3, seed=99, seats=("a", "b", "c", "d"), rules="jantama_ranked")
+    match = MatchSpec(index=3, seed=99, seats=("a", "b", "c", "d"), rules="mahjongsoul_dan")
     ok = MatchRecord(match, "ok", points=FIXED_POINTS, ranks=rank_seats(FIXED_POINTS), versions=(1, 1, 2, 1))
     failed = MatchRecord(match, "failed", error="TimeoutError: x", versions=(1, 1, 1, 1))
     for record in (ok, failed):
@@ -241,7 +241,7 @@ def test_record_from_json_round_trips():
 #   "期待": "読めた記録は1件"
 # }
 def test_read_records_skips_broken_lines(tmp_path):
-    match = MatchSpec(index=0, seed=1, seats=("a", "b", "c", "d"), rules="jantama_ranked")
+    match = MatchSpec(index=0, seed=1, seats=("a", "b", "c", "d"), rules="mahjongsoul_dan")
     store = tmp_path / "store.jsonl"
     store.write_text(json.dumps(MatchRecord(match, "ok", points=FIXED_POINTS, ranks=rank_seats(FIXED_POINTS)).to_json()) + '\n{"index": 1,', encoding="utf-8")
     assert len(_read_records(store)) == 1
@@ -259,7 +259,7 @@ def test_random_mode_records_requested_count(tmp_path, capsys):
     registry_path = tmp_path / "registry.jsonl"
     store = tmp_path / "store.jsonl"
     _register_all(registry_path, ["a", "b", "c", "d", "e"])
-    assert _run_cli(["run", "--registry", str(registry_path), "--store", str(store), "--mode", "random", "--count", "3", "--rules", "jantama_ranked"]) == 0
+    assert _run_cli(["run", "--registry", str(registry_path), "--store", str(store), "--mode", "random", "--count", "3", "--rules", "mahjongsoul_dan"]) == 0
     assert "記録した対戦: 3 件" in capsys.readouterr().out
 
 
@@ -272,7 +272,7 @@ def test_random_mode_records_requested_count(tmp_path, capsys):
 #   "期待": "終了コード 2"
 # }
 def test_parser_rejects_unknown_mode():
-    assert main_league(["run", "--registry", "r", "--store", "s", "--mode", "bogus", "--rules", "jantama_ranked"]) == 2
+    assert main_league(["run", "--registry", "r", "--store", "s", "--mode", "bogus", "--rules", "mahjongsoul_dan"]) == 2
 
 
 # JSON-like comment
@@ -322,7 +322,7 @@ def test_top_level_league_help_exits_zero(capsys):
 #   "期待": "終了コード 0、表に a の行が出て対戦数は 1"
 # }
 def test_summary_skips_truncated_utf8_line(tmp_path, capsys):
-    match = MatchSpec(index=0, seed=1, seats=("a", "b", "c", "d"), rules="jantama_ranked")
+    match = MatchSpec(index=0, seed=1, seats=("a", "b", "c", "d"), rules="mahjongsoul_dan")
     ok_line = json.dumps(MatchRecord(match, "ok", points=FIXED_POINTS, ranks=rank_seats(FIXED_POINTS)).to_json(), ensure_ascii=False)
     store = tmp_path / "store.jsonl"
     # 「日」の UTF-8 は e6 97 a5 で、その先頭2バイトだけを書く（途中で切れた末尾）
@@ -345,7 +345,7 @@ def test_run_with_other_seed_records_on_same_store(tmp_path, capsys):
     registry_path = tmp_path / "registry.jsonl"
     store = tmp_path / "store.jsonl"
     _register_all(registry_path, ["a", "b", "c", "d"])
-    base = ["run", "--registry", str(registry_path), "--store", str(store), "--mode", "roundrobin", "--rules", "jantama_ranked"]
+    base = ["run", "--registry", str(registry_path), "--store", str(store), "--mode", "roundrobin", "--rules", "mahjongsoul_dan"]
     assert _run_cli(base + ["--seed", "0"]) == 0
     capsys.readouterr()
     assert _run_cli(base + ["--seed", "1"]) == 0
@@ -396,10 +396,10 @@ def test_unknown_rules_raise_value_error():
 
 # JSON-like comment
 # {
-#   "責務": { "test_rule_alias_counts_as_same_content": "jantama_ranked で記録済みの対戦に、同値の別名 mahjongsoul_dan で同じシード・座席を指定すると、重複として回さないことを確かめる" },
+#   "責務": { "test_rule_alias_counts_as_same_content": "mahjongsoul_dan で記録済みの対戦に、同値の別名 mahjongsoul_dan で同じシード・座席を指定すると、重複として回さないことを確かめる" },
 #   "引数": { "tmp_path": "一時のフォルダ", "capsys": "標準出力を読む器具" },
 #   "処理": [
-#     "4人を登録し、specified の1組を --seed 0 で jantama_ranked として1回回す",
+#     "4人を登録し、specified の1組を --seed 0 で mahjongsoul_dan として1回回す",
 #     "同じ座席・同じシードで、ルールだけ mahjongsoul_dan にして run する"
 #   ],
 #   "戻り値": [],
@@ -413,7 +413,7 @@ def test_rule_alias_counts_as_same_content(tmp_path, capsys):
         "run", "--registry", str(registry_path), "--store", str(store),
         "--mode", "specified", "--combo", "a,b,c,d", "--games-per-combo", "1", "--seed", "0",
     ]
-    assert _run_cli(base + ["--rules", "jantama_ranked"]) == 0
+    assert _run_cli(base + ["--rules", "mahjongsoul_dan"]) == 0
     assert "記録した対戦: 1 件" in capsys.readouterr().out
     first = store.read_text(encoding="utf-8")
     assert _run_cli(base + ["--rules", "mahjongsoul_dan"]) == 0

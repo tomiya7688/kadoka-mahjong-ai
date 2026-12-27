@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Iterator
 
+from mahjong.rule_presets import get_preset
 from mahjong.rules import preset
 
 # 四人麻雀の座席の並び（4! = 24 通り）。同じ4人の組を、この順に回して座席を均等にする
@@ -60,7 +61,7 @@ class Registry:
     #   "責務": { "add": "AI を1件登録し、指定があれば台帳のファイルに追記する" },
     #   "処理": [
     #     "排他を取り、名前が空、または既に登録済みなら ValueError にする",
-    #     "ルールのプリセット名を検査する（不明なら preset が ValueError にする）",
+    #     "ルールのプリセット名を検査する（学習リーグの正本 rule_presets.get_preset で、不明なら ValueError にする）",
     #     "台帳に加え、store_path があれば1行を追記する"
     #   ],
     #   "引数": {
@@ -77,7 +78,7 @@ class Registry:
                 raise ValueError("AI の名前が空です")
             if entry.name in self.entries:
                 raise ValueError(f"AI の名前が重複しています: {entry.name!r}")
-            preset(entry.rules)
+            get_preset(entry.rules)
             self.entries[entry.name] = entry
             if store_path is not None:
                 _append_lines(store_path, [json.dumps(_entry_json(entry), ensure_ascii=False, sort_keys=True)])
