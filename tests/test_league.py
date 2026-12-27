@@ -32,7 +32,7 @@ FOUR_POINTS = (25000, 25000, 25000, 25000)
 def _registry(*names):
     registry = Registry()
     for name in names:
-        registry.add(AiEntry(name=name, version=1, spec=f"{name}.py:decide", rules="jantama_ranked"))
+        registry.add(AiEntry(name=name, version=1, spec=f"{name}.py:decide", rules="mahjongsoul_dan"))
     return registry
 
 
@@ -47,9 +47,9 @@ def _registry(*names):
 def test_registry_rejects_duplicate_and_unknown_rules():
     registry = _registry("a")
     with pytest.raises(ValueError):
-        registry.add(AiEntry("a", 2, "a.py:decide", "jantama_ranked"))
+        registry.add(AiEntry("a", 2, "a.py:decide", "mahjongsoul_dan"))
     with pytest.raises(ValueError):
-        registry.add(AiEntry("", 1, "x.py:decide", "jantama_ranked"))
+        registry.add(AiEntry("", 1, "x.py:decide", "mahjongsoul_dan"))
     with pytest.raises(ValueError):
         registry.add(AiEntry("b", 1, "b.py:decide", "存在しないプリセット"))
 
@@ -65,8 +65,8 @@ def test_registry_rejects_duplicate_and_unknown_rules():
 def test_registry_is_persisted_and_reloaded(tmp_path):
     path = tmp_path / "registry.jsonl"
     registry = Registry()
-    registry.add(AiEntry("a", 1, "a.py:decide", "jantama_ranked"), store_path=path)
-    registry.add(AiEntry("b", 1, "b.py:decide", "jantama_ranked"), store_path=path)
+    registry.add(AiEntry("a", 1, "a.py:decide", "mahjongsoul_dan"), store_path=path)
+    registry.add(AiEntry("b", 1, "b.py:decide", "mahjongsoul_dan"), store_path=path)
     assert load_registry(path).names() == ["a", "b"]
 
 
@@ -191,10 +191,10 @@ def test_specified_rotation_is_shared_by_reordered_groups():
 #   "期待": "組が違っても同じ番号・同じリーグのシードならシードは同じ。番号が違えばシードも違う"
 # }
 def test_match_seed_depends_on_index_and_league_seed():
-    same_index_a = build_matches([("a", "b", "c", "d")], league_seed=11, rules="jantama_ranked")[0]
-    same_index_b = build_matches([("e", "f", "g", "h")], league_seed=11, rules="jantama_ranked")[0]
+    same_index_a = build_matches([("a", "b", "c", "d")], league_seed=11, rules="mahjongsoul_dan")[0]
+    same_index_b = build_matches([("e", "f", "g", "h")], league_seed=11, rules="mahjongsoul_dan")[0]
     assert same_index_a.seed == same_index_b.seed
-    matches = build_matches([("a", "b", "c", "d")] * 3, league_seed=11, rules="jantama_ranked")
+    matches = build_matches([("a", "b", "c", "d")] * 3, league_seed=11, rules="mahjongsoul_dan")
     assert len({m.seed for m in matches}) == 3
 
 
@@ -209,9 +209,9 @@ def test_build_matches_rejects_bad_input():
     with pytest.raises(ValueError):
         build_matches([("a", "b", "c", "d")], league_seed=1, rules="存在しないプリセット")
     with pytest.raises(ValueError):
-        build_matches([("a", "b", "c")], league_seed=1, rules="jantama_ranked")
+        build_matches([("a", "b", "c")], league_seed=1, rules="mahjongsoul_dan")
     with pytest.raises(ValueError):
-        build_matches([("a", "a", "b", "c")], league_seed=1, rules="jantama_ranked")
+        build_matches([("a", "a", "b", "c")], league_seed=1, rules="mahjongsoul_dan")
 
 
 # JSON-like comment
@@ -235,7 +235,7 @@ def test_rank_ties_go_to_lower_seat():
 #   "期待": "3件の記録があり、真ん中だけ failed で、理由が残る"
 # }
 def test_failed_match_is_recorded_and_league_continues():
-    matches = build_matches([("a", "b", "c", "d")] * 3, league_seed=1, rules="jantama_ranked")
+    matches = build_matches([("a", "b", "c", "d")] * 3, league_seed=1, rules="mahjongsoul_dan")
 
     def play(match):
         if match.index == 1:
@@ -256,7 +256,7 @@ def test_failed_match_is_recorded_and_league_continues():
 #   "期待": "1つ目は failed（TimeoutError）、2つ目は ok"
 # }
 def test_slow_match_times_out_and_league_continues():
-    matches = build_matches([("a", "b", "c", "d")] * 2, league_seed=1, rules="jantama_ranked")
+    matches = build_matches([("a", "b", "c", "d")] * 2, league_seed=1, rules="mahjongsoul_dan")
 
     def play(match):
         if match.index == 0:
@@ -277,7 +277,7 @@ def test_slow_match_times_out_and_league_continues():
 #   "期待": "どちらも failed になる"
 # }
 def test_invalid_points_are_failures():
-    matches = build_matches([("a", "b", "c", "d")] * 2, league_seed=1, rules="jantama_ranked")
+    matches = build_matches([("a", "b", "c", "d")] * 2, league_seed=1, rules="mahjongsoul_dan")
     records = run_league(matches, lambda m: (1, 2, 3) if m.index == 0 else (True, 1, 2, 3))
     assert [r.status for r in records] == ["failed", "failed"]
 
@@ -292,7 +292,7 @@ def test_invalid_points_are_failures():
 # }
 def test_store_is_append_only(tmp_path):
     path = tmp_path / "league.jsonl"
-    matches = build_matches([("a", "b", "c", "d")] * 2, league_seed=1, rules="jantama_ranked")
+    matches = build_matches([("a", "b", "c", "d")] * 2, league_seed=1, rules="mahjongsoul_dan")
     run_league(matches[:1], lambda m: FOUR_POINTS, store_path=path)
     first_line = path.read_text(encoding="utf-8").splitlines()[0]
     run_league(matches[1:], lambda m: (30000, 20000, 25000, 25000), store_path=path)
@@ -313,7 +313,7 @@ def test_store_is_append_only(tmp_path):
 def test_append_does_not_join_lines(tmp_path):
     path = tmp_path / "league.jsonl"
     path.write_text('{"index": 0}', encoding="utf-8")
-    spec = build_matches([("a", "b", "c", "d")], league_seed=1, rules="jantama_ranked")[0]
+    spec = build_matches([("a", "b", "c", "d")], league_seed=1, rules="mahjongsoul_dan")[0]
     append_records(path, [MatchRecord(spec, "failed", error="x")])
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     assert rows[0] == {"index": 0}
@@ -329,7 +329,7 @@ def test_append_does_not_join_lines(tmp_path):
 #   "期待": "記録の versions は、座席の順の版の番号になる"
 # }
 def test_record_keeps_seat_versions():
-    matches = build_matches([("a", "b", "c", "d")], league_seed=1, rules="jantama_ranked")
+    matches = build_matches([("a", "b", "c", "d")], league_seed=1, rules="mahjongsoul_dan")
     records = run_league(matches, lambda m: FOUR_POINTS, versions={"a": 1, "b": 2, "c": 3, "d": 4})
     assert records[0].versions == (1, 2, 3, 4)
     assert records[0].to_json()["versions"] == [1, 2, 3, 4]
@@ -345,7 +345,7 @@ def test_record_keeps_seat_versions():
 # }
 def test_rerun_does_not_record_again(tmp_path):
     path = tmp_path / "league.jsonl"
-    matches = build_matches([("a", "b", "c", "d")] * 3, league_seed=1, rules="jantama_ranked")
+    matches = build_matches([("a", "b", "c", "d")] * 3, league_seed=1, rules="mahjongsoul_dan")
     run_league(matches[:1], lambda m: FOUR_POINTS, store_path=path)
     run_league(matches, lambda m: FOUR_POINTS, store_path=path)
     indexes = [json.loads(line)["index"] for line in path.read_text(encoding="utf-8").splitlines()]
@@ -361,7 +361,7 @@ def test_rerun_does_not_record_again(tmp_path):
 #   "期待": "番号は 10 と 11"
 # }
 def test_build_matches_can_start_later():
-    matches = build_matches([("a", "b", "c", "d")] * 2, league_seed=1, rules="jantama_ranked", start_index=10)
+    matches = build_matches([("a", "b", "c", "d")] * 2, league_seed=1, rules="mahjongsoul_dan", start_index=10)
     assert [m.index for m in matches] == [10, 11]
 
 
@@ -374,7 +374,7 @@ def test_build_matches_can_start_later():
 #   "期待": "a は1回成功・1回失敗。重複した番号は数えない"
 # }
 def test_summary_counts_seats_and_failures():
-    first, second = build_matches([("a", "b", "c", "d")] * 2, league_seed=1, rules="jantama_ranked")
+    first, second = build_matches([("a", "b", "c", "d")] * 2, league_seed=1, rules="mahjongsoul_dan")
     ok = MatchRecord(first, "ok", points=(40000, 30000, 20000, 10000), ranks=(1, 2, 3, 4))
     failed = MatchRecord(second, "failed", error="RuntimeError: x")
     summary = summarize([ok, failed, ok])

@@ -7,6 +7,8 @@
 
 from dataclasses import dataclass
 
+from mahjong.rules import RuleSet
+
 # 既定のプリセットの名前（雀魂の段位戦）
 DEFAULT_PRESET = "mahjongsoul_dan"
 
@@ -103,3 +105,34 @@ def get_preset(name: str) -> RulePreset:
     if name not in PRESETS:
         raise ValueError(f"知らないルールのプリセット: {name!r}（使えるのは {sorted(PRESETS)}）")
     return PRESETS[name]
+
+
+# JSON-like comment
+# {
+#   "責務": { "to_rule_set": "プリセットの名前から、エンジン用のルールの設定（RuleSet）を得る" },
+#   "処理": [
+#     "get_preset で名前からプリセットを得る（知らない名前は ValueError）",
+#     "red_dora が 0 なら red_fives を偽、3 なら真にする（他の値は誤りにする）",
+#     "kuitan が真なら open_tanyao を真にする。None（卓ごとに選ぶ）なら RuleSet の既定値（真）を使う",
+#     "ippatsu と double_riichi は RulePreset に項目が無いため、RuleSet の既定値（真）を使う"
+#   ],
+#   "引数": { "name": "プリセットの名前（PRESETS の鍵。例: mahjongsoul_dan、tenhou_dan）" },
+#   "戻り値": { "rules": "変換したエンジン用のルールの設定（RuleSet）" },
+#   "エラー": {
+#     "ValueError": "知らないプリセットの名前、または赤ドラの枚数がエンジンの表せない値（0 と 3 以外）"
+#   },
+#   "補足": [
+#     "変換しない項目（値は結果に影響しない）: start_points、return_points、required_points、uma、atozuke、kuikae、tobi、abortive_draws、double_ron",
+#     "理由: RuleSet に対応する項目が無い（開始点・返し点・ウマ・飛び・途中流局・ダブロンは半荘や未実装の規則の設定）",
+#     "副作用はない。同じ名前なら同じ値を返す"
+#   ]
+# }
+def to_rule_set(name: str) -> RuleSet:
+    # 名前からプリセットを得る（知らない名前はここで ValueError になる）
+    preset = get_preset(name)
+    # エンジンの赤い5は3枚固定のため、赤ドラの枚数は 0 か 3 だけを表せる
+    if preset.red_dora not in (0, 3):
+        raise ValueError(f"エンジンで表せない赤ドラの枚数: {preset.red_dora}（0 か 3 のみ）")
+    # 卓ごとに選ぶ喰い断（None）は、エンジンの既定値（真）にする
+    open_tanyao = True if preset.kuitan is None else preset.kuitan
+    return RuleSet(red_fives=preset.red_dora > 0, open_tanyao=open_tanyao)
