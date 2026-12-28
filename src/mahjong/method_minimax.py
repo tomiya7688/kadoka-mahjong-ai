@@ -55,7 +55,8 @@ def danger_of_discard(view: StateView, kind: int) -> float:
 #   "責務": { "MinimaxComponent": "1手先読みの期待値の部品。打牌は打牌後の向聴数と受け入れと危険度から、和了は大きな定数、見送りは 0 の点数を付ける" },
 #   "フィールド": { "name": "部品の名前（minimax）" },
 #   "処理": [
-#     "打牌は、打牌後の向聴数の負の値に SHANTEN_COST を掛け、打牌後の受け入れ枚数に UKEIRE_GAIN を掛けたものを足し、危険度に DANGER_COST を掛けたものを引く",
+#     "打牌は、打牌後の向聴数の負の値に SHANTEN_COST を掛けたものを基にし、打牌後の受け入れ枚数が計算済み（discard_ukeire が None でなく、その打牌の値がある）なら UKEIRE_GAIN を掛けたものを足し、危険度に DANGER_COST を掛けたものを引く",
+#     "受け入れが未計算（None、またはその打牌の値が無い）なら受け入れの項を加えず、0 として評価しない",
 #     "ツモ和了とロン和了は、大きな定数を点数にする",
 #     "見送りと、その他の型は 0 を点数にする"
 #   ],
@@ -71,7 +72,7 @@ class MinimaxComponent:
     # {
     #   "責務": { "scores": "合法な行動ごとに、1手先読みの期待値に基づく点数を求める" },
     #   "処理": [
-    #     "打牌は、打牌後の向聴数（無ければ UNKNOWN_SHANTEN）と受け入れ、危険度から点数を求める",
+    #     "打牌は、打牌後の向聴数（無ければ UNKNOWN_SHANTEN）と受け入れ（未計算なら項を省く）、危険度から点数を求める",
     #     "和了（tsumo、ron）は WIN_SCORE を点数にする",
     #     "それ以外（pass など）は 0 を点数にする"
     #   ],
@@ -85,13 +86,12 @@ class MinimaxComponent:
             if action["type"] == "discard":
                 kind = action["kind"]
                 shanten_after = view.discard_shanten.get(kind, UNKNOWN_SHANTEN)
-                ukeire_after = view.discard_ukeire.get(kind, 0)
                 # 1手先の期待値: 向聴数が小さく、受け入れが多く、危険が少ないほど高い
-                value = (
-                    -SHANTEN_COST * float(shanten_after)
-                    + UKEIRE_GAIN * float(ukeire_after)
-                    - DANGER_COST * danger_of_discard(view, kind)
-                )
+                value = -SHANTEN_COST * float(shanten_after) - DANGER_COST * danger_of_discard(view, kind)
+                # 受け入れが未計算（None）、またはその打牌の値が無いときは受け入れの項を加えない（0 として評価しない）
+                ukeire_map = view.discard_ukeire
+                if ukeire_map is not None and kind in ukeire_map:
+                    value += UKEIRE_GAIN * float(ukeire_map[kind])
                 result[key] = value
             elif action["type"] in ("tsumo", "ron"):
                 result[key] = WIN_SCORE

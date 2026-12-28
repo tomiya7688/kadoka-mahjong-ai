@@ -32,10 +32,10 @@ def _value(node):
     return float(node)
 
 
-def test_alphabeta_matches_minimax_at_depth_1_and_2():
-    # 深さ 1〜2 のランダムな木で、α-β の値が minimax の値と一致する
+def test_alphabeta_matches_minimax_at_depth_1_to_3():
+    # 全窓（alpha=-inf, beta=+inf）の時、深さ 1〜3 のランダムな木で α-β の値が minimax の値と一致する
     rng = random.Random(7)
-    for depth in (1, 2):
+    for depth in (1, 2, 3):
         for _ in range(30):
             tree = _random_tree(rng, depth, 3)
             expected = minimax(tree, depth, True, _children, _value, SearchCounter())
@@ -43,6 +43,25 @@ def test_alphabeta_matches_minimax_at_depth_1_and_2():
                 tree, depth, -math.inf, math.inf, True, _children, _value, SearchCounter()
             )
             assert actual == expected
+
+
+def test_narrow_window_returns_value_outside_window():
+    # 窓付きの内部関数の性質: alpha=-inf, beta=0、子の値 [5, 10] のとき、
+    # fail-soft で窓の外の値 5（beta=0 より大きい）を返す。minimax の 10 とは一致しない
+    tree = [5, 10]
+    narrow = alphabeta(tree, 1, -math.inf, 0.0, True, _children, _value, SearchCounter())
+    full = minimax(tree, 1, True, _children, _value, SearchCounter())
+    assert full == 10.0
+    assert narrow == 5.0
+    assert narrow > 0.0
+    assert narrow != full
+
+
+def test_full_window_on_same_tree_matches_minimax():
+    # 同じ木 [5, 10] を全窓で呼ぶと、minimax と同じ 10 になる
+    tree = [5, 10]
+    full_window = alphabeta(tree, 1, -math.inf, math.inf, True, _children, _value, SearchCounter())
+    assert full_window == minimax(tree, 1, True, _children, _value, SearchCounter()) == 10.0
 
 
 def test_alphabeta_visits_no_more_nodes_than_minimax_and_prunes():

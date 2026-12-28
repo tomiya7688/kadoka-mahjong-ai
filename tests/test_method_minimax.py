@@ -12,6 +12,7 @@ from mahjong.method_minimax import (
     DANGER_COST,
     OPEN_DANGER,
     RIICHI_DANGER,
+    UKEIRE_GAIN,
     MinimaxComponent,
     danger_of_discard,
 )
@@ -97,6 +98,24 @@ def test_discard_score_uses_shanten_and_danger_by_hand_example():
     )
     scores = MinimaxComponent().scores(view)
     assert scores[action_key(_discard("1m"))] == -10.0
+
+
+def test_uncomputed_ukeire_adds_no_ukeire_term():
+    # 受け入れが未計算（discard_ukeire が None）のとき、受け入れの項を加えない（0 として評価しない）
+    # 点数は向聴数と危険度だけの -SHANTEN_COST * 1 - DANGER_COST * 0 = -10 になる
+    base = build_view(_base_state(), 0)
+    kind = kind_of_name("1m")
+    common = {
+        "discards": ((kind,), (kind,), (kind,), (kind,)),
+        "riichi": (False, False, False, False),
+        "discard_shanten": {kind: 1},
+        "legal": (_discard("1m"),),
+    }
+    uncomputed = replace(base, discard_ukeire=None, **common)
+    assert MinimaxComponent().scores(uncomputed)[action_key(_discard("1m"))] == -10.0
+    # 計算済みの受け入れ（50枚）があれば、その項（UKEIRE_GAIN * 50）が加わる
+    computed = replace(base, discard_ukeire={kind: 50}, **common)
+    assert MinimaxComponent().scores(computed)[action_key(_discard("1m"))] == -10.0 + UKEIRE_GAIN * 50
 
 
 def test_win_actions_get_win_score_and_pass_gets_zero():
