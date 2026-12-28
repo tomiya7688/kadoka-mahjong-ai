@@ -35,6 +35,16 @@ python3 scripts/check_docs.py
 echo "== 並列の目安の検査 =="
 python3 scripts/check_parallel_rule.py
 
+echo "== エージェントの割合の検査（台帳）=="
+# 既定は警告のみ。AGENT_RATIO_STRICT=1 の時だけ失敗にする（超過を直すまで全体の検査を止めないため）
+if ! python3 scripts/agent_usage.py check; then
+  if [[ "${AGENT_RATIO_STRICT:-0}" == "1" ]]; then
+    echo "割合の検査が失敗しました（AGENT_RATIO_STRICT=1）" >&2
+    exit 1
+  fi
+  echo "警告: 割合が目標を超えています。haiku だけで起動して目標に戻してください" >&2
+fi
+
 echo "== markdownlint =="
 npx --yes markdownlint-cli2@0.13.0 "docs/**/*.md" "README.md" "CONTRIBUTING.md"
 
