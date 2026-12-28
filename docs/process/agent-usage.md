@@ -45,6 +45,14 @@ python3 scripts/agent_usage.py gate --model sonnet --task "<依頼の名前>"
 2. 分けた依頼を haiku で実行します。
 3. 同じ依頼で haiku が2回失敗したら、失敗の内容を ledger に記録してから、sonnet の起動を検討します。
 
+## 目標に戻るまでの起動
+
+現在の台帳は、sonnet が目標を超えています（sonnet 4 件、合計 38 件）。目標に戻すまで、次の規則で起動します。
+
+- 目標に戻すには、sonnet を増やさず haiku だけで 42 件起動します（合計 80 件で sonnet が 5% になります）。
+- その間、sonnet と opus の起動は、ゲートが通るまで行いません。
+- 並列バッチを組むときは、起動の前に `report` で割合を確かめ、バッチの中身を haiku にします。
+
 ## 確認
 
 `python3 scripts/agent_usage.py report` で、モデル別の回数と割合、目標との差を表示します。
