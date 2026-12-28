@@ -183,6 +183,25 @@ def append_record(path: Path, model: str, type_: str, task: str, outcome: str, r
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
+# {"責務": "台帳の割合が目標を超えていないかを検査する", "処理": "sonnet の割合が目標を整数で比べて超えるか、opus が1回でもあれば、理由を標準エラーへ書いて1を返す。問題がなければ件数を表示して0を返す", "引数": {"records": "台帳の記録の一覧"}, "戻り値": "問題なしは0、問題ありは1", "副作用": "標準出力と標準エラーへ結果を書く", "エラー": "なし", "補足": "全体の検査からは警告として呼ぶ。AGENT_RATIO_STRICT=1 の時だけ失敗として扱う"}
+def check_ratio(records: list[Record]) -> int:
+    total = len(records)
+    sonnet = sum(1 for r in records if r.model == "sonnet")
+    opus = sum(1 for r in records if r.model == "opus")
+    problems = []
+    # 割合を掛け算で比べ、丸めの誤差で判定がずれないようにする
+    if total and sonnet * 100 > TARGETS["sonnet"] * total:
+        problems.append(f"sonnet が目標 {TARGETS['sonnet']}% を超えています（{sonnet}/{total}）")
+    if opus:
+        problems.append(f"opus が {opus} 回あります（目標 0）")
+    for line in problems:
+        print(line, file=sys.stderr)
+    if problems:
+        return 1
+    print(f"割合の検査は通りました（合計 {total} 件）")
+    return 0
+
+
 # {"責務": "コマンドライン引数を組み立て、各サブコマンドへ振り分ける", "処理": "argparse で引数を読み、report / gate / add を実行する。add は task が空白だけの時、台帳を変更する前に止める", "引数": {"argv": "引数のリスト。None の時は sys.argv を使う"}, "戻り値": "終了コード（report と add は 0、gate は許可 0・不許可 1）", "副作用": "標準出力・標準エラーへ表示する。add は台帳へ追記する（不正な task の時は追記しない）", "エラー": "引数の不正は argparse が終了コード 2 で止める。add の task が空白だけの時も終了コード 2（SystemExit）", "補足": "テストから直接呼べるように関数にしている"}
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="サブエージェントの起動記録を集計・判定する")
@@ -194,6 +213,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     p_gate = sub.add_parser("gate", help="次の起動を許してよいか判定する")
     p_gate.add_argument("--model", required=True, choices=MODELS)
     p_gate.add_argument("--task", required=True)
+
+    sub.add_parser("check", help="sonnet が目標を超える、または opus がある時は1を返す（検査用）")
 
     p_add = sub.add_parser("add", help="起動の記録を1行追記する")
     p_add.add_argument("--model", required=True, choices=MODELS)
@@ -215,6 +236,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.command == "report":
         print_report(records)
         return 0
+
+    if args.command == "check":
+        return check_ratio(records)
 
     # gate
     result = decide_gate(records, args.model, args.task)
