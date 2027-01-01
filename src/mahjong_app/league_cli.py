@@ -142,7 +142,7 @@ def _cmd_register(args: argparse.Namespace) -> int:
 
 # JSON-like comment
 # {
-#   "責務": { "_read_candidate_file": "候補ファイル（候補名 → 部品の重み の JSON）を読み、形式を検査して辞書にする" },
+#   "責務": { "read_candidate_file": "候補ファイル（候補名 → 部品の重み の JSON）を読み、形式を検査して辞書にする" },
 #   "処理": [
 #     "ファイルを UTF-8 の JSON として読む（読めない・JSON の誤りは ValueError にまとめる）",
 #     "トップレベルは候補名から重みの辞書への対応（JSON オブジェクト）であることを確かめる",
@@ -153,7 +153,7 @@ def _cmd_register(args: argparse.Namespace) -> int:
 #   "エラー": { "ValueError": "読めない、JSON の誤り、形式の誤り（オブジェクトでない、名前が空、重みが数でない、重みが空）" },
 #   "補足": ["JSON の NaN や無限大は有限の数ではないため拒否する"]
 # }
-def _read_candidate_file(path: Path) -> dict[str, dict[str, float]]:
+def read_candidate_file(path: Path) -> dict[str, dict[str, float]]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:  # UnicodeDecodeError と JSONDecodeError は ValueError の子
@@ -178,7 +178,7 @@ def _read_candidate_file(path: Path) -> dict[str, dict[str, float]]:
 # {
 #   "責務": { "_cmd_register_candidates": "候補ファイルの候補を、候補ごとの AI として台帳にまとめて登録する" },
 #   "処理": [
-#     "台帳を読み、_read_candidate_file で候補の辞書を作る",
+#     "台帳を読み、read_candidate_file で候補の辞書を作る",
 #     "候補名のどれかが既に台帳にあれば、何も登録せずに ValueError にする（途中まで登録しない）",
 #     "候補ごとに、読み込みの指定の雛形の {name} を候補名に置き換えて AiEntry を作り、Registry.add で登録する"
 #   ],
@@ -190,7 +190,7 @@ def _read_candidate_file(path: Path) -> dict[str, dict[str, float]]:
 def _cmd_register_candidates(args: argparse.Namespace) -> int:
     path = Path(args.registry)
     registry = load_registry(path)
-    candidates = _read_candidate_file(Path(args.candidates))
+    candidates = read_candidate_file(Path(args.candidates))
     # 1件でも重複があれば、1件も登録せずに失敗する
     duplicated = [name for name in candidates if name in registry.entries]
     if duplicated:
