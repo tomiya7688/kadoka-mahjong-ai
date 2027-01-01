@@ -71,6 +71,7 @@
 `python -m mahjong_app league` の下に、次の3つの操作を置きます。
 
 - `register`: AI を台帳に登録します。`--registry FILE --name NAME --spec SPEC [--rules PRESET] [--version N]`。台帳は JSON Lines に追記します。名前は台帳で一意です。
+- `register-candidates`: 候補ファイルの候補を、候補ごとの AI として台帳にまとめて登録します。`--registry FILE --candidates FILE --spec-template TEMPLATE [--rules PRESET] [--version N]`。候補ファイルは `{"候補名": {"部品": 重み}}` の JSON です。`--spec-template` の `{name}` は候補名に置き換えます（例: `candidates/{name}.py:decide`）。重みは有限の数（真偽値と NaN・無限大は不可）、部品の辞書は空でない必要があります。候補名が1件でも台帳にあれば、何も登録せずに終了コード 2 で失敗します。
 - `run`: 対戦を回します。`--registry FILE --store FILE --mode {roundrobin,random,specified} --seed N [--rules PRESET] [--count N] [--games-per-combo K] [--combo A,B,C,D ...] [--timeout SEC]`。
   - `roundrobin`: 全ての組を、座席の並びを回転させて回します（`schedule_round_robin`）。
   - `random`: `--count` 組を、シードから選びます（`schedule_random`）。
@@ -116,6 +117,7 @@ CLI の入出力は、標準出力に表形式（または JSON 1行）で結果
 - 未実装:
   - 外部 AI の実接続（起動コマンドの実行と、標準入出力での判断の受け渡し）。
   - パッケージ全体の登録（ADR-0022）。今は判断関数（`--spec`）だけを登録する。
+  - 未解決: `register-candidates` で登録した候補を対戦させる読み込み側（`--spec` の読み込みと、方策の生成）は未実装です。登録の段階では、候補ごとの台帳の行を作るだけです。
 - 集計の注意: 座席の均等は組み合わせの側で保証します（総当たりと指定は厳密に、ランダムは近づける）。順位は、点数の高い順（同点は座席番号の小さい方が上）で決めます。
 
 ## テスト（計画）
