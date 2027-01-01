@@ -30,6 +30,7 @@
 - 8件を下回る時は、その理由を1行で書く。黙って直列にしない。
 - 同じファイルを同時に編集する単位は並列にしない（競合を避ける）。
 - 作業の最初に `python3 scripts/agent_usage.py report` で割合を確かめ、並列の単位を宣言してから始める。
+- 8件未満の理由は、単位を列挙してから書く。列挙せずに「無い」と書かない。列挙は `docs/process/batches/` に書き、`scripts/parallel_batch.py` で検査する（書き方は [batches](batches/README.md)）。
 
 ## 報告の形
 
