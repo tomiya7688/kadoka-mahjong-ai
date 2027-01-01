@@ -7,6 +7,10 @@
 - 最終確認日: 2026-12-15
 - 親ページ: [設計書の目次](../README.md)
 - 関連機能・ADR: [AIパッケージの定義（ADR-0022）](../decisions/0022-ai-package-and-components.md)、[AIの差し込み口](ai-interface.md)、[学習ループ](ai-league-training.md)、[AIのリーグ](ai-league.md)、[評価部品: 手牌の多様性](ai-method-diversity.md)、[評価部品: 安全度（現物による降り）](ai-method-safety.md)
+- 手法ページ（追加）: [評価の手法: 対子（同じ牌の組）を残す](ai-method-pairs.md)
+- 手法ページ（追加）: [駒価値の評価の部品（MaterialComponent）](ai-method-material.md)
+- 手法ページ（追加）: [探索の部品（UCB1 による行動の選択）](ai-method-bandit.md)
+- 手法ページ（追加）: [探索と学習規則の部品（設計）](ai-method-search.md)
 
 ## 背景と範囲
 
