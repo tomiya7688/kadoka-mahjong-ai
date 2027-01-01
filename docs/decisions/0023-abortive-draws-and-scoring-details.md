@@ -27,6 +27,22 @@
 3. **符の端数**: 符は十の位まで切り上げる（例: 25符は30符）。段位戦でも同じとする。七対子は25符固定、平和の自摸は20符とする。既存の実装（`scoring.py` の `(value + 9) // 10 * 10`）と一致している。
 4. **役の一覧**: [役の一覧](../features/rules.md) の既存の範囲（`fan_table.py`）を採用する。役満は複合を認め、合計して加算する（ダブル役満まで）。13翻以上は数え役満として扱う（既存の実装どおり）。
 
+### 実装の確認（途中流局）
+
+決定2・1の途中流局が、現在の実装（`src/mahjong/`）でどう扱われているかの事実だけを記録する。判断は変更しない。
+
+| 途中流局 | 実装の場所（関数名と主な参照箇所） | 状態 |
+| --- | --- | --- |
+| 九種九牌 | `kyuushu.py` の `can_declare_kyuushu`。`reference.py` の `play_turn`（第一ツモ直後の宣言で流局）、`fast.py` の `play_turn`、`interface.py` の合法手 | 実装あり |
+| 四風連打 | `reference.py` の `_four_wind_abort`（`_resolve` から呼ばれる）、`fast.py` の `_four_wind_abort` | 実装あり |
+| 四家立直 | `reference.py` の `_four_riichi_abort`（`_resolve` から呼ばれる）、`fast.py` の `_four_riichi_abort` | 実装あり |
+| 三家和了 | `reference.py` の `_resolve`（ロン3家で流局）と `_added_kan_robbed`（加槓のロン3家）、`fast.py` の `_resolve` と `_added_kan_robbed` | 実装あり（ロンの重なりを含む。流局として扱う） |
+
+補足（事実）:
+
+- 四槓散了は、`reference.py` の `_four_kan_abort` と `fast.py` の `_four_kan_abort` の両方に実装がある。状況の記述（`fast.py` だけ）より範囲が広い。
+- 三家和了の結果は、流局の既存の結果（`ryukyoku`）として扱われる。点数の移動（聴牌料など）と供託・本場の持ち越しは、この追記では確認していない。
+
 ## 検討した選択肢
 
 - **三家和了を、ロンの1人だけを採用する**: 却下した。段位戦の一般的な規則に合わない。
